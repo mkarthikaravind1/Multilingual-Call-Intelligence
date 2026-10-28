@@ -312,6 +312,8 @@ class PostCallSummaryModel(Base):
     actions_promised: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     follow_up_required: Mapped[bool] = mapped_column(Boolean, nullable=False)
     service_estimate: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    sms_concern: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    sms_next_step: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
