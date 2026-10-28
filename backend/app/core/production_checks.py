@@ -69,6 +69,12 @@ def configuration_problems(settings: Settings) -> list[str]:
         problems.append("CORS_ALLOWED_ORIGINS is empty; the web app could not call the API.")
     if "*" in origins:
         problems.append("CORS_ALLOWED_ORIGINS must list origins explicitly, not '*'.")
+    plain_http = [o for o in origins if o != "*" and not o.startswith("https://")]
+    if plain_http:
+        problems.append(
+            "CORS_ALLOWED_ORIGINS must be https:// origins (the address behind caddy): "
+            + ", ".join(plain_http)
+        )
 
     telephony_on = settings.plivo_auth_token.strip() not in _UNSET
     if telephony_on:
@@ -80,6 +86,10 @@ def configuration_problems(settings: Settings) -> list[str]:
             )
         if not settings.plivo_stream_base_url.strip().startswith("wss://"):
             problems.append("PLIVO_STREAM_BASE_URL must be a wss:// URL.")
+        if not settings.plivo_public_base_url.strip().startswith("https://"):
+            problems.append(
+                "PLIVO_PUBLIC_BASE_URL must be the https:// address Plivo's webhooks reach."
+            )
         if not settings.plivo_icr_dial_targets.strip():
             problems.append(
                 "PLIVO_ICR_DIAL_TARGETS is empty: incoming calls would not be connected to an ICR."

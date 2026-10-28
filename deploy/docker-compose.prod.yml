@@ -3,8 +3,10 @@
 #   cp deploy/.env.production.example deploy/.env.production   # then edit it
 #   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.production up -d --build
 #
-# Put a TLS-terminating proxy (or load balancer) in front of the "web"
-# service: Plivo needs https:// webhooks and a wss:// media stream URL.
+# Caddy (deploy/caddy/Caddyfile) is the only service open to the internet:
+# it serves https:// and wss:// on 80/443 with Let's Encrypt certificates
+# for PUBLIC_DOMAIN and GRAFANA_DOMAIN. Point both names at this server
+# first. The web app and Grafana are published on 127.0.0.1 only.
 
 name: call-intelligence
 
@@ -72,8 +74,30 @@ services:
       API_UPSTREAM: http://backend:8000
     depends_on:
       - backend
+    # Reached through caddy; on the server itself for checks only.
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+
+  caddy:
+    image: caddy:2.8.4
+    restart: unless-stopped
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN}
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:?set GRAFANA_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates: losing them means asking Let's Encrypt again on
+      # every start, which it limits.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - grafana
 
   # --- Monitoring: Prometheus scrapes the backend, Alertmanager e-mails
   # alerts, Grafana shows the "Call Intelligence" dashboard. ---
@@ -130,8 +154,9 @@ services:
       - grafana_data:/var/lib/grafana
     depends_on:
       - prometheus
+    # Reached through caddy at GRAFANA_DOMAIN.
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
 
 volumes:
   postgres_data:
@@ -140,3 +165,5 @@ volumes:
   prometheus_data:
   alertmanager_data:
   grafana_data:
+  caddy_data:
+  caddy_config:
