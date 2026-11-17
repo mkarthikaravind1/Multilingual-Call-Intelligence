@@ -89,7 +89,9 @@ async def simulate_call(
             pass
 
     async def run_llm_queries():
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        # trust_env=False: httpx 0.28.1 crashes while parsing IPv6 NO_PROXY
+        # entries (e.g. "[::1]"); this call goes to the explicit endpoint.
+        async with httpx.AsyncClient(timeout=30.0, trust_env=False) as client:
             elapsed = 0.0
             query_idx = 1
             while elapsed < call_duration_sec:

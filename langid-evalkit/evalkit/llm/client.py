@@ -45,7 +45,9 @@ class LLMClient:
         }
 
         t0 = time.perf_counter()
-        with httpx.Client(timeout=self.timeout) as client:
+        # trust_env=False: httpx 0.28.1 crashes while parsing IPv6 NO_PROXY
+        # entries (e.g. "[::1]"); this call goes to the explicit endpoint.
+        with httpx.Client(timeout=self.timeout, trust_env=False) as client:
             resp = client.post(self.endpoint, headers=headers, json=payload)
             resp.raise_for_status()
             data = resp.json()

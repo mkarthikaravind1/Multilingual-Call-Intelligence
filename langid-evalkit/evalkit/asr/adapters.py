@@ -58,7 +58,9 @@ class HTTPASRAdapter(BaseASRAdapter):
 
         with open(audio_path, "rb") as f:
             files = {"file": (filename, f, mime_type)}
-            with httpx.Client(timeout=self.timeout) as client:
+            # trust_env=False: httpx 0.28.1 crashes while parsing IPv6 NO_PROXY
+            # entries (e.g. "[::1]"); this call goes to the explicit endpoint.
+            with httpx.Client(timeout=self.timeout, trust_env=False) as client:
                 resp = client.post(self.endpoint, data=data, files=files)
                 resp.raise_for_status()
                 payload = resp.json()
