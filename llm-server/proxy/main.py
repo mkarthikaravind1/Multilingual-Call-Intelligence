@@ -2,11 +2,11 @@
 """
 Call Analysis Gateway & Reverse Proxy
 Exposes an OpenAI-compatible API on port 8091 with:
-  - Bearer token authentication
-  - Overload protection (returns HTTP 429/503 + Retry-After header)
+  - Bearer token authentication (enforced from API_KEY environment variable)
+  - Admission control & overload protection (HTTP 429/503 + Retry-After header)
   - Upstream request timeout enforcement
-  - Health and model inspection endpoints
-  - Fallback mock engine mode for local testing without GPUs
+  - Health check (/health) and model inspection (/v1/models) endpoints
+  - Strict production safety: ALLOW_MOCK_FALLBACK defaults to False
 """
 
 import os
@@ -26,14 +26,31 @@ from socketserver import ThreadingMixIn
 PROXY_HOST = os.environ.get("PROXY_HOST", "0.0.0.0")
 PROXY_PORT = int(os.environ.get("PROXY_PORT", "8091"))
 UPSTREAM_ENGINE_URL = os.environ.get("UPSTREAM_ENGINE_URL", "http://localhost:8000").rstrip("/")
-API_KEY = os.environ.get("API_KEY", "sk-callanalysis-automotive-dev-secret-token-2026")
+API_KEY = os.environ.get("API_KEY", "")
 MAX_CONCURRENT_REQUESTS = int(os.environ.get("MAX_CONCURRENT_REQUESTS", "10"))
 RETRY_AFTER_SECONDS = int(os.environ.get("RETRY_AFTER_SECONDS", "2"))
 REQUEST_TIMEOUT_SECONDS = int(os.environ.get("REQUEST_TIMEOUT_SECONDS", "30"))
 MODEL_PATH = os.environ.get("MODEL_PATH", "openai/gpt-oss-20b")
 ENABLE_LORA = os.environ.get("ENABLE_LORA", "false").lower() in ("true", "1", "yes")
 LORA_ADAPTER_NAME = os.environ.get("LORA_ADAPTER_NAME", "automotive-call-lora")
-ALLOW_MOCK_FALLBACK = os.environ.get("ALLOW_MOCK_FALLBACK", "true").lower() in ("true", "1", "yes")
+
+# Safety: Mock fallback is OFF by default. In production or live calls, returning
+# fabricated analysis when the engine is unreachable is dangerous.
+ALLOW_MOCK_FALLBACK = os.environ.get("ALLOW_MOCK_FALLBACK", "false").lower() in ("true", "1", "yes")
+
+# Canonical complaint taxonomy aligned with product's backend constants
+CANONICAL_COMPLAINT_CATEGORIES = [
+    "Cost",
+    "Hygiene",
+    "Hospitality",
+    "Service Quality",
+    "Turnaround Time",
+    "Communication",
+    "Parts Availability",
+    "Staff Behaviour",
+    "Documentation",
+    "Other"
+]
 
 # Thread-safe concurrency tracker
 _lock = threading.Lock()
@@ -47,56 +64,77 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 
 def mock_call_analysis_response(request_payload):
     """
-    Simulates a compliant response from gpt-oss-20b for test suites
-    and local CPU environments without an active GPU backend.
+    Simulates a compliant response for offline unit testing only.
+    Only active when ALLOW_MOCK_FALLBACK=true is explicitly set.
+    Uses canonical complaint taxonomy from backend constants.
     """
     messages = request_payload.get("messages", [])
     model_name = request_payload.get("model", MODEL_PATH)
-    
-    # Extract prompt text
+
     prompt_text = ""
+    user_text = ""
     for msg in messages:
-        prompt_text += msg.get("content", "") + "\n"
+        content = msg.get("content", "")
+        prompt_text += content + "\n"
+        if msg.get("role") == "user":
+            user_text += content + "\n"
 
-    # Intelligent heuristics to answer test transcripts realistically
+    # Inspect only the user's transcript rather than system instructions
+    lower_user = user_text.lower() if user_text else prompt_text.lower()
     complaint_cats = []
-    mood = {"label": "neutral", "confidence": 0.85, "evidence": "Customer spoke in standard tone."}
     escalate = False
+    mood = {"label": "neutral", "confidence": 0.85, "evidence": "Customer spoke in standard conversational tone."}
     next_questions = ["Could you please share your vehicle registration number?"]
-    summary = "Customer called regarding general vehicle query."
+    summary = "Customer called regarding vehicle query."
 
-    lower_prompt = prompt_text.lower()
-    if "brake" in lower_prompt or "noise" in lower_prompt or "sound" in lower_prompt:
-        complaint_cats.append("Braking System / Noise")
-        mood = {"label": "frustrated", "confidence": 0.92, "evidence": "Repeated brake noise after recent service."}
+    # Map realistic customer complaints strictly to the product's canonical categories
+    if "brake" in lower_user or "squeak" in lower_user:
+        complaint_cats.extend(["Service Quality", "Parts Availability"])
+        mood = {"label": "frustrated", "confidence": 0.90, "evidence": "Customer complained of recurring brake noise and parts delay."}
+        summary = "Customer reported unresolved brake squeal and delayed parts replacement."
+
+    if "delivery" in lower_user or "delay" in lower_user or "ready" in lower_user:
+        if "Turnaround Time" not in complaint_cats:
+            complaint_cats.append("Turnaround Time")
+
+    if "overheat" in lower_user or "smoke" in lower_user or "oil" in lower_user or "leak" in lower_user or "சூடு" in lower_user or "புகை" in lower_user or "ஒழுகுது" in lower_user:
+        if "Service Quality" not in complaint_cats:
+            complaint_cats.append("Service Quality")
+        mood = {"label": "angry", "confidence": 0.95, "evidence": "Stranded on highway with engine smoke and oil leakage."}
         escalate = True
-        next_questions.append("When did the noise first start after delivery?")
-        summary = "Customer reported unresolved brake squeal and delayed delivery."
+        next_questions.append("Is your vehicle parked in a safe spot? We can dispatch roadside assistance immediately.")
+        summary = "Urgent: Customer reported engine overheating and oil leakage on highway."
 
-    if "overheat" in lower_prompt or "oil" in lower_prompt or "leak" in lower_prompt or "சூடு" in lower_prompt:
-        complaint_cats.append("Engine / Overheating & Fluid Leakage")
-        mood = {"label": "angry", "confidence": 0.96, "evidence": "Customer stranded with engine smoke."}
+    if "bill" in lower_user or "charge" in lower_user or "estimate" in lower_user or "ரூபாய்" in lower_user or "11,800" in lower_user:
+        complaint_cats.extend(["Cost", "Communication"])
+        mood = {"label": "dissatisfied", "confidence": 0.88, "evidence": "Disputed estimate vs final invoice amount."}
         escalate = True
-        next_questions.append("Is your vehicle currently parked safely? Can we arrange immediate roadside towing?")
-        summary = "Urgent: Customer reported engine overheating and oil leakage."
+        next_questions.append("Would you like our Service Manager to review the invoice line items with you?")
+        summary = "Customer disputed invoice amount exceeding initial verbal estimate."
 
-    if "bill" in lower_prompt or "charge" in lower_prompt or "ac" in lower_prompt or "cooling" in lower_prompt:
-        complaint_cats.append("Air Conditioning / Billing Dispute")
-        mood = {"label": "dissatisfied", "confidence": 0.89, "evidence": "Disputed estimate vs final invoice amount."}
-        escalate = True
-        next_questions.append("Would you like our Service Head to review the invoice line items with you?")
-        summary = "Customer disputed invoice amount and reported AC cooling inadequacy."
+    if "advisor" in lower_user or "attend" in lower_user or "rude" in lower_user:
+        if "Staff Behaviour" not in complaint_cats:
+            complaint_cats.append("Staff Behaviour")
 
-    if "clutch" in lower_prompt or "mileage" in lower_prompt:
-        complaint_cats.append("Transmission / Clutch & Fuel Efficiency")
-        mood = {"label": "concerned", "confidence": 0.84, "evidence": "Hard clutch pedal and 20% mileage drop."}
-        summary = "Customer requested clutch inspection and mileage diagnostic."
+    if "clutch" in lower_user or "mileage" in lower_user or "கிளட்ச்" in lower_user or "மைலேஜ்" in lower_user:
+        if "Service Quality" not in complaint_cats:
+            complaint_cats.append("Service Quality")
+        mood = {"label": "concerned", "confidence": 0.82, "evidence": "Customer concerned about stiff clutch pedal and mileage drop."}
+        summary = "Customer requested clutch inspection and mileage diagnostics."
 
-    if not complaint_cats:
-        complaint_cats.append("Periodic Maintenance / General Inquiry")
+    # Remove duplicates preserving order
+    seen = set()
+    deduped_cats = []
+    for c in complaint_cats:
+        if c in CANONICAL_COMPLAINT_CATEGORIES and c not in seen:
+            seen.add(c)
+            deduped_cats.append(c)
+
+    if not deduped_cats and ("service" in lower_prompt or "inquiry" in lower_prompt or "maintenance" in lower_prompt):
+        deduped_cats = ["Other"]
 
     json_content = {
-        "complaint_categories": complaint_cats,
+        "complaint_categories": deduped_cats,
         "customer_mood": mood,
         "escalate": escalate,
         "suggested_next_questions": next_questions,
@@ -104,8 +142,6 @@ def mock_call_analysis_response(request_payload):
     }
 
     content_str = json.dumps(json_content, ensure_ascii=False)
-    
-    # Calculate token counts
     prompt_tokens = max(50, len(prompt_text) // 4)
     completion_tokens = max(30, len(content_str) // 4)
 
@@ -156,6 +192,9 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
         self._send_json_response(status_code, err, extra_headers=extra_headers)
 
     def _authenticate(self):
+        if not API_KEY:
+            # If no API key is configured, reject all requests requiring auth
+            return False
         auth_header = self.headers.get("Authorization", "")
         if not auth_header.startswith("Bearer "):
             return False
@@ -163,7 +202,6 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
         return token == API_KEY
 
     def do_OPTIONS(self):
-        # Handle CORS preflight
         self.send_response(200)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -176,7 +214,6 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
 
         # Health check does not strictly require auth, for orchestrator probes
         if path == "/health":
-            # Check upstream status
             upstream_healthy = False
             try:
                 req = urllib.request.Request(f"{UPSTREAM_ENGINE_URL}/health", method="GET")
@@ -189,23 +226,26 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
             with _lock:
                 current_active = _active_requests
 
+            status_label = "healthy" if upstream_healthy else ("degraded" if ALLOW_MOCK_FALLBACK else "unhealthy")
             health_info = {
-                "status": "healthy" if (upstream_healthy or ALLOW_MOCK_FALLBACK) else "degraded",
+                "status": status_label,
                 "upstream_connected": upstream_healthy,
                 "active_requests": current_active,
                 "max_concurrency": MAX_CONCURRENT_REQUESTS,
                 "model": MODEL_PATH,
                 "lora_enabled": ENABLE_LORA,
                 "lora_adapter": LORA_ADAPTER_NAME if ENABLE_LORA else None,
-                "upstream_url": UPSTREAM_ENGINE_URL
+                "upstream_url": UPSTREAM_ENGINE_URL,
+                "mock_fallback_enabled": ALLOW_MOCK_FALLBACK
             }
-            self._send_json_response(200, health_info)
+            http_status = 200 if (upstream_healthy or ALLOW_MOCK_FALLBACK) else 503
+            self._send_json_response(http_status, health_info)
             return
 
         if path == "/":
             self._send_json_response(200, {
                 "service": "Automotive Call Analysis LLM Gateway",
-                "version": "1.0.0",
+                "version": "1.1.0",
                 "status": "online",
                 "endpoints": ["/health", "/v1/models", "/v1/chat/completions"]
             })
@@ -217,7 +257,6 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/v1/models":
-            # Try upstream first
             try:
                 target_url = f"{UPSTREAM_ENGINE_URL}/v1/models"
                 req = urllib.request.Request(target_url, headers={"User-Agent": "CallAnalysis-Proxy/1.0"})
@@ -225,7 +264,7 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
                     data = json.loads(resp.read().decode("utf-8"))
                     self._send_json_response(200, data)
                     return
-            except Exception:
+            except Exception as e:
                 if ALLOW_MOCK_FALLBACK:
                     mock_models = {
                         "object": "list",
@@ -252,7 +291,12 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
                     self._send_json_response(200, mock_models)
                     return
                 else:
-                    self._send_error(503, "Upstream LLM engine unavailable.", "service_unavailable")
+                    self._send_error(
+                        503,
+                        f"Upstream LLM engine unavailable: {str(e)}",
+                        "service_unavailable",
+                        extra_headers={"Retry-After": str(RETRY_AFTER_SECONDS)}
+                    )
                     return
 
         self._send_error(404, f"Path {path} not found.", "invalid_request_error")
@@ -269,7 +313,6 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
         # 2. Check Overload / Concurrency Admission Control
         with _lock:
             if _active_requests >= MAX_CONCURRENT_REQUESTS:
-                # Engine is saturated; return 429 Too Many Requests with Retry-After header
                 headers = {"Retry-After": str(RETRY_AFTER_SECONDS)}
                 self._send_error(
                     429,
@@ -283,7 +326,7 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
         try:
             content_length = int(self.headers.get("Content-Length", 0))
             raw_body = self.rfile.read(content_length) if content_length > 0 else b"{}"
-            
+
             try:
                 request_payload = json.loads(raw_body.decode("utf-8"))
             except Exception:
@@ -329,14 +372,13 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(err_body)
 
         except (urllib.error.URLError, socket.timeout, ConnectionRefusedError) as e:
-            # If upstream is offline or not running and mock fallback is allowed
             if ALLOW_MOCK_FALLBACK:
                 mock_resp = mock_call_analysis_response(request_payload)
                 self._send_json_response(200, mock_resp)
             else:
                 self._send_error(
                     503,
-                    f"Upstream inference engine failed or timed out: {str(e)}",
+                    f"Upstream inference engine unavailable or timed out: {str(e)}",
                     "engine_unavailable",
                     extra_headers={"Retry-After": str(RETRY_AFTER_SECONDS)}
                 )
@@ -345,16 +387,18 @@ class ProxyRequestHandler(BaseHTTPRequestHandler):
 def run_server():
     server_address = (PROXY_HOST, PROXY_PORT)
     httpd = ThreadingHTTPServer(server_address, ProxyRequestHandler)
-    print(f"================================================================")
+    print("================================================================")
     print(f"Call Analysis API Gateway started on http://{PROXY_HOST}:{PROXY_PORT}")
-    print(f"Upstream Engine URL   : {UPSTREAM_ENGINE_URL}")
-    print(f"Max In-Flight Concurrency: {MAX_CONCURRENT_REQUESTS}")
-    print(f"Retry-After Delay     : {RETRY_AFTER_SECONDS}s")
-    print(f"Request Timeout       : {REQUEST_TIMEOUT_SECONDS}s")
-    print(f"Model Configured      : {MODEL_PATH}")
-    print(f"LoRA Dynamic Serving  : {ENABLE_LORA}")
-    print(f"Mock Engine Fallback  : {ALLOW_MOCK_FALLBACK}")
-    print(f"================================================================")
+    print(f"Upstream Engine URL       : {UPSTREAM_ENGINE_URL}")
+    print(f"Max In-Flight Concurrency : {MAX_CONCURRENT_REQUESTS}")
+    print(f"Retry-After Delay         : {RETRY_AFTER_SECONDS}s")
+    print(f"Request Timeout           : {REQUEST_TIMEOUT_SECONDS}s")
+    print(f"Model Configured          : {MODEL_PATH}")
+    print(f"LoRA Dynamic Serving      : {ENABLE_LORA}")
+    print(f"Mock Engine Fallback      : {ALLOW_MOCK_FALLBACK}")
+    if not API_KEY:
+        print("[!] WARNING: API_KEY is empty. Authenticated requests will be rejected.")
+    print("================================================================")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

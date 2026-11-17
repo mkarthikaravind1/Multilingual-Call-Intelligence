@@ -4,13 +4,26 @@ Languages: English, Tamil, and Tanglish (Tamil code-mixed with English)
 Format: Numbered lines "[1] ICR: ..." / "[2] CUSTOMER: ..."
 """
 
+CANONICAL_COMPLAINT_CATEGORIES = [
+    "Cost",
+    "Hygiene",
+    "Hospitality",
+    "Service Quality",
+    "Turnaround Time",
+    "Communication",
+    "Parts Availability",
+    "Staff Behaviour",
+    "Documentation",
+    "Other"
+]
+
 SYSTEM_INSTRUCTION = """You are an AI assistant analyzing telephone calls for an automotive service centre in Tamil Nadu, India.
 Analyze the provided transcript of a phone conversation between an Inbound Customer Representative (ICR) and a customer.
 Return your response strictly as a JSON object with the following schema:
 {
-  "complaint_categories": ["string", ...],
+  "complaint_categories": ["string chosen strictly from the allowed taxonomy", ...],
   "customer_mood": {
-    "label": "frustrated" | "angry" | "neutral" | "satisfied" | "concerned",
+    "label": "frustrated" | "angry" | "neutral" | "satisfied" | "concerned" | "dissatisfied",
     "confidence": float (between 0.0 and 1.0),
     "evidence": "quote or observation from transcript"
   },
@@ -18,6 +31,19 @@ Return your response strictly as a JSON object with the following schema:
   "suggested_next_questions": ["string in customer's preferred language", ...],
   "summary": "concise 2-sentence summary of the conversation"
 }
+
+Allowed complaint categories (strict taxonomy):
+- Cost
+- Hygiene
+- Hospitality
+- Service Quality
+- Turnaround Time
+- Communication
+- Parts Availability
+- Staff Behaviour
+- Documentation
+- Other
+
 Output valid JSON only. Do not wrap in markdown backticks or commentary.
 """
 

@@ -5,7 +5,7 @@ services:
   # 1. GPU Production Inference Service (vLLM)
   # ============================================================================
   vllm-engine:
-    image: vllm/vllm-openai:latest
+    image: vllm/vllm-openai:v0.6.3.post1
     container_name: callanalysis-vllm-gpu
     restart: unless-stopped
     profiles: ["gpu", "default"]
@@ -42,6 +42,31 @@ services:
       retries: 5
       start_period: 60s
 
+  # Gateway for GPU profile (routes to vllm-engine)
+  api-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
+    container_name: callanalysis-gateway-gpu
+    restart: unless-stopped
+    profiles: ["gpu", "default"]
+    ports:
+      - "${PROXY_PORT:-8091}:8091"
+    environment:
+      - PROXY_HOST=0.0.0.0
+      - PROXY_PORT=8091
+      - UPSTREAM_ENGINE_URL=http://vllm-engine:8000
+      - API_KEY=${API_KEY}
+      - MAX_CONCURRENT_REQUESTS=${MAX_CONCURRENT_REQUESTS:-10}
+      - RETRY_AFTER_SECONDS=${RETRY_AFTER_SECONDS:-2}
+      - REQUEST_TIMEOUT_SECONDS=${REQUEST_TIMEOUT_SECONDS:-30}
+      - MODEL_PATH=${MODEL_PATH:-openai/gpt-oss-20b}
+      - ENABLE_LORA=${ENABLE_LORA:-false}
+      - LORA_ADAPTER_NAME=${LORA_ADAPTER_NAME:-automotive-call-lora}
+      - ALLOW_MOCK_FALLBACK=false
+    depends_on:
+      - vllm-engine
+
   # ============================================================================
   # 2. CPU Development Inference Service (llama.cpp)
   # ============================================================================
@@ -68,22 +93,21 @@ services:
       retries: 5
       start_period: 20s
 
-  # ============================================================================
-  # 3. Gateway / Thin Reverse Proxy (Auth, Overload 429/503 Protection)
-  # ============================================================================
-  api-proxy:
+  # Gateway for CPU profile (routes directly to llama-cpu)
+  api-proxy-cpu:
     build:
       context: .
       dockerfile: Dockerfile.proxy
-    container_name: callanalysis-gateway
+    container_name: callanalysis-gateway-cpu
     restart: unless-stopped
+    profiles: ["cpu"]
     ports:
       - "${PROXY_PORT:-8091}:8091"
     environment:
       - PROXY_HOST=0.0.0.0
       - PROXY_PORT=8091
-      - UPSTREAM_ENGINE_URL=http://vllm-engine:8000
-      - API_KEY=${API_KEY:-sk-callanalysis-automotive-dev-secret-token-2026}
+      - UPSTREAM_ENGINE_URL=http://llama-cpu:8000
+      - API_KEY=${API_KEY}
       - MAX_CONCURRENT_REQUESTS=${MAX_CONCURRENT_REQUESTS:-10}
       - RETRY_AFTER_SECONDS=${RETRY_AFTER_SECONDS:-2}
       - REQUEST_TIMEOUT_SECONDS=${REQUEST_TIMEOUT_SECONDS:-30}
@@ -92,4 +116,4 @@ services:
       - LORA_ADAPTER_NAME=${LORA_ADAPTER_NAME:-automotive-call-lora}
       - ALLOW_MOCK_FALLBACK=false
     depends_on:
-      - vllm-engine
+      - llama-cpu

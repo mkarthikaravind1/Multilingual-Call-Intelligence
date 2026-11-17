@@ -20,6 +20,13 @@ set -a
 source .env
 set +a
 
+# Production safety: mock fallback is strictly disabled by default
+export ALLOW_MOCK_FALLBACK="${ALLOW_MOCK_FALLBACK:-false}"
+
+if [ -z "$API_KEY" ] || [ "$API_KEY" = "replace-with-your-secure-api-key" ]; then
+    echo "[!] WARNING: API_KEY is empty or set to placeholder. Please set a secure key in .env"
+fi
+
 # Verify Docker and NVIDIA runtime
 if command -v docker &> /dev/null && docker compose version &> /dev/null; then
     echo "[+] Launching via Docker Compose with NVIDIA GPU..."
@@ -37,7 +44,6 @@ else
         LORA_FLAG="--enable-lora --lora-modules ${LORA_ADAPTER_NAME:-automotive-call-lora}=${LORA_ADAPTER_PATH}"
     fi
 
-    # Launch vLLM in background
     python3 -m vllm.entrypoints.openai.api_server \
         --model "${MODEL_PATH:-openai/gpt-oss-20b}" \
         --port 8000 \

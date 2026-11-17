@@ -22,7 +22,16 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 # Configuration
 BENCH_PORT = int(os.environ.get("PROXY_PORT", "8091"))
 BASE_URL = f"http://localhost:{BENCH_PORT}"
-API_KEY = os.environ.get("API_KEY", "sk-callanalysis-automotive-dev-secret-token-2026")
+API_KEY = os.environ.get("API_KEY", "")
+
+# Load API_KEY from .env if present and not set in environment
+if not API_KEY and os.path.exists(".env"):
+    with open(".env", "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("API_KEY="):
+                API_KEY = line.split("=", 1)[1].strip()
+                break
 
 # Generate ~4,000 prompt tokens (~16,000 characters)
 PROMPT_CHUNK = (

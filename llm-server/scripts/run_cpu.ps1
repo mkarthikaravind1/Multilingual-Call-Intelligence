@@ -23,13 +23,21 @@ Get-Content ".env" | ForEach-Object {
     }
 }
 
+# Safety: mock fallback is disabled by default
+if (-not $env:ALLOW_MOCK_FALLBACK) {
+    $env:ALLOW_MOCK_FALLBACK = "false"
+}
+
 $ProxyPort = if ($env:PROXY_PORT) { $env:PROXY_PORT } else { "8091" }
 
+if (-not $env:API_KEY -or $env:API_KEY -eq "replace-with-your-secure-api-key") {
+    Write-Host "[!] WARNING: API_KEY is empty or set to placeholder. Please set a secure key in .env" -ForegroundColor Yellow
+}
+
 if (Get-Command docker -ErrorAction SilentlyContinue) {
-    Write-Host "[+] Launching CPU container via Docker Compose..." -ForegroundColor Green
+    Write-Host "[+] Launching CPU containers via Docker Compose (llama-cpu + api-proxy-cpu)..." -ForegroundColor Green
     docker compose --profile cpu up -d --build
 } else {
-    Write-Host "[+] Starting Gateway Proxy with Mock Engine fallback on port $ProxyPort..." -ForegroundColor Green
-    $env:ALLOW_MOCK_FALLBACK = "true"
+    Write-Host "[+] Starting Gateway Proxy on port $ProxyPort (requires upstream llama.cpp on port 8000)..." -ForegroundColor Green
     python proxy/main.py
 }
