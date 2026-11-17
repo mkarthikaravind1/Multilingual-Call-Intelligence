@@ -4,11 +4,18 @@ from app.config import get_settings
 
 
 def verify_bearer_token(authorization: Optional[str] = Header(None)) -> bool:
-    """Verifies HTTP Authorization header if SPEECH_SERVER_TOKEN is configured."""
+    """
+    Verifies HTTP Authorization header.
+    Refuses access (defaults to closed) if SPEECH_SERVER_TOKEN is empty or unconfigured.
+    """
     settings = get_settings()
     configured_token = settings.SPEECH_SERVER_TOKEN
     if not configured_token:
-        return True
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access denied: SPEECH_SERVER_TOKEN is not configured. Server is closed by default.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     if not authorization:
         raise HTTPException(
@@ -41,7 +48,7 @@ async def verify_websocket_auth(websocket: WebSocket) -> bool:
     settings = get_settings()
     configured_token = settings.SPEECH_SERVER_TOKEN
     if not configured_token:
-        return True
+        return False
 
     # 1. Check HTTP header during handshake
     auth_header = websocket.headers.get("authorization")
@@ -62,4 +69,3 @@ async def verify_websocket_auth(websocket: WebSocket) -> bool:
             return True
 
     return False
-

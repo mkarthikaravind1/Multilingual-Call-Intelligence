@@ -11,6 +11,7 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Request,
     UploadFile,
     WebSocket,
     WebSocketDisconnect,
@@ -25,6 +26,8 @@ from app.config import get_settings
 from app.engine import get_engine
 from app.engine.base import TranscriptionResponse
 from app.vad import StreamVADProcessor, init_global_vad
+
+MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB maximum upload limit
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("speech-to-text-server")
@@ -59,10 +62,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Unsafe allow_origins=["*"] with allow_credentials=True dropped for strict CORS compliance
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -92,6 +96,7 @@ def health():
     status_code=status.HTTP_200_OK,
 )
 async def transcribe_audio(
+    request: Request,
     file: UploadFile = File(...),
     language: Optional[str] = Form(None),
     with_timestamps: str = Form("true"),
@@ -100,6 +105,7 @@ async def transcribe_audio(
     """
     Transcribes audio file (WAV, MP3 or raw bytes).
     Resamples to 16 kHz mono. Rejects audio > 30 s with 413.
+    Rejects files > 25 MB before reading into memory.
     """
     engine = get_engine()
     if not engine.is_loaded():
@@ -122,8 +128,33 @@ async def transcribe_audio(
 
     use_timestamps = with_timestamps.lower() in ("true", "1", "yes")
 
+    # 1. Reject oversized uploads via Content-Length header if present
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_UPLOAD_SIZE_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Upload file exceeds maximum limit of 25 MB",
+                )
+        except ValueError:
+            pass
+
+    # 2. Read in 1MB chunks to enforce 25 MB ceiling without exhausting RAM
+    chunks = []
+    total_bytes = 0
     try:
-        content = await file.read()
+        while chunk := await file.read(1024 * 1024):
+            total_bytes += len(chunk)
+            if total_bytes > MAX_UPLOAD_SIZE_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Upload file exceeds maximum limit of 25 MB",
+                )
+            chunks.append(chunk)
+        content = b"".join(chunks)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

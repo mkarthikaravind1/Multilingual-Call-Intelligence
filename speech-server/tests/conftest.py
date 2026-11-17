@@ -28,17 +28,16 @@ def setup_fake_engine():
     # Ensure tests use deterministic energy VAD for synthetic tones
     vad_module._GLOBAL_VAD_MODEL = None
     vad_module._VAD_INITIALIZED = True
-    # Reset token by default
     settings = get_settings()
-    settings.SPEECH_SERVER_TOKEN = None
+    settings.SPEECH_SERVER_TOKEN = "test-token"
     yield fake
     set_engine(None)
 
 
 @pytest.fixture
 def client():
-    """FastAPI TestClient fixture."""
-    return TestClient(app)
+    """FastAPI TestClient fixture configured with default test token."""
+    return TestClient(app, headers={"Authorization": "Bearer test-token"})
 
 
 def make_wav_bytes(
