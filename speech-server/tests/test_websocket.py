@@ -81,6 +81,11 @@ def test_websocket_max_segment_seconds(client: TestClient):
         assert msg3["type"] == "transcript"
 
         ws.send_text('{"type": "end"}')
+        try:
+            while True:
+                ws.receive_text()
+        except Exception:
+            pass
 
 
 def test_websocket_multiple_concurrent_connections(client: TestClient):

@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.engine import set_engine
 from app.engine.fake import FakeSTTEngine
 from app.main import app
+import app.vad as vad_module
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +25,9 @@ def setup_fake_engine():
     """Ensures FakeSTTEngine is active for all tests without downloading models."""
     fake = FakeSTTEngine(model_name="mock-indic-whisper", device="cpu", loaded=True)
     set_engine(fake)
+    # Ensure tests use deterministic energy VAD for synthetic tones
+    vad_module._GLOBAL_VAD_MODEL = None
+    vad_module._VAD_INITIALIZED = True
     # Reset token by default
     settings = get_settings()
     settings.SPEECH_SERVER_TOKEN = None

@@ -58,10 +58,12 @@ class FakeSTTEngine(BaseSTTEngine):
                 segments=[],
             )
 
-        lang = language if language in {"ta", "en", "te", "kn", "ml"} else self.default_language
+        lang = language if language else self.default_language
 
         if lang == "en":
             text = "Welcome to the service centre"
+        elif lang == "hi":
+            text = "नमस्ते कार सर्विस सेंटर"
         elif lang == "te":
             text = "నమస్కారం సర్వీస్ సెంటర్"
         elif lang == "kn":

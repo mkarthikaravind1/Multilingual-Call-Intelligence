@@ -129,8 +129,6 @@ class FasterWhisperEngine(BaseSTTEngine):
         )
 
         detected_lang = target_lang or (info.language if info else "en")
-        if detected_lang not in VALID_LANGUAGES:
-            detected_lang = "en"
 
         raw_segments = list(segments_gen)
 

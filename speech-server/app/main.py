@@ -24,7 +24,7 @@ from app.auth import verify_bearer_token, verify_websocket_auth
 from app.config import get_settings
 from app.engine import get_engine
 from app.engine.base import TranscriptionResponse
-from app.vad import StreamVADProcessor
+from app.vad import StreamVADProcessor, init_global_vad
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("speech-to-text-server")
@@ -32,9 +32,12 @@ logger = logging.getLogger("speech-to-text-server")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Asynchronous lifespan: initializes and loads the STT engine in background."""
+    """Asynchronous lifespan: initializes and loads the STT engine and VAD in background."""
     settings = get_settings()
     engine = get_engine()
+
+    # Pre-cache VAD model once at server startup (no per-connection downloads)
+    init_global_vad()
 
     # Load engine asynchronously so /health reports 503 until ready
     if not engine.is_loaded():
@@ -66,8 +69,9 @@ app.add_middleware(
 
 
 @app.get("/health")
-def health(authenticated: bool = Depends(verify_bearer_token)):
-    """Health check endpoint. Returns 503 while model is loading, 200 once ready."""
+def health():
+    """Health check endpoint. Open for container and orchestrator probes.
+    Returns 503 while model is loading, 200 once ready."""
     engine = get_engine()
     if not engine.is_loaded():
         return JSONResponse(
@@ -127,7 +131,11 @@ async def transcribe_audio(
         )
 
     # Decode, resample to 16 kHz mono float32, and check 30 s limit
-    samples, duration = decode_audio_bytes(content)
+    samples, duration = decode_audio_bytes(
+        content,
+        content_type=file.content_type,
+        filename=file.filename,
+    )
 
     # Transcribe via engine
     result = await engine.transcribe(

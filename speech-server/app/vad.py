@@ -1,13 +1,58 @@
+import logging
 import math
-from typing import Callable, Optional, Tuple
+from typing import Optional, Tuple
 import numpy as np
+
+logger = logging.getLogger("speech-server.vad")
+
+_GLOBAL_VAD_MODEL = None
+_VAD_INITIALIZED = False
+
+
+def init_global_vad():
+    """Initializes the VAD model ONCE at server startup."""
+    global _GLOBAL_VAD_MODEL, _VAD_INITIALIZED
+    if _VAD_INITIALIZED:
+        return _GLOBAL_VAD_MODEL
+
+    _VAD_INITIALIZED = True
+    try:
+        import torch
+        # Load once and cache globally with skip_validation and local hub
+        model, _ = torch.hub.load(
+            repo_or_dir="snakers4/silero-vad",
+            model="silero_vad",
+            force_reload=False,
+            trust_repo=True,
+            verbose=False,
+            skip_validation=True,
+        )
+        _GLOBAL_VAD_MODEL = model
+        logger.info("Silero VAD model loaded and cached globally.")
+    except Exception as e:
+        logger.warning(
+            "Could not load Silero VAD from torch.hub (%s). "
+            "Falling back to calibrated real-time energy VAD.",
+            e,
+        )
+        _GLOBAL_VAD_MODEL = None
+
+    return _GLOBAL_VAD_MODEL
+
+
+def get_vad_model():
+    global _GLOBAL_VAD_MODEL, _VAD_INITIALIZED
+    if not _VAD_INITIALIZED:
+        return init_global_vad()
+    return _GLOBAL_VAD_MODEL
 
 
 class StreamVADProcessor:
     """
     Real-time Voice Activity Detector and audio chunker for streaming WebSocket audio.
     Tracks timestamps relative to the first byte of the connection.
-    Supports Silero VAD (PyTorch / ONNX) with high-efficiency energy-based fallback.
+    Uses globally cached Silero VAD (no network download per connection)
+    with adaptive calibrated energy-based fallback for offline deployments.
     """
 
     def __init__(
@@ -32,30 +77,15 @@ class StreamVADProcessor:
         self.silence_samples_accumulated: int = 0
         self.speech_buffer: list[np.ndarray] = []
 
-        # Silero VAD model if available
-        self._silero_model = None
-        self._init_silero()
-
-    def _init_silero(self) -> None:
-        try:
-            import torch
-            model, _ = torch.hub.load(
-                repo_or_dir="snakers4/silero-vad",
-                model="silero_vad",
-                force_reload=False,
-                trust_repo=True,
-                verbose=False,
-            )
-            self._silero_model = model
-        except Exception:
-            self._silero_model = None
+        # Reference to pre-cached global model (0ms lookup, no network calls)
+        self._silero_model = get_vad_model()
 
     def _is_frame_speech(self, frame: np.ndarray) -> bool:
         """Determines if a short frame (e.g. 512 samples / 32ms) contains speech."""
         if len(frame) == 0:
             return False
 
-        # If Silero VAD is loaded and frame is 512 samples (for 16kHz)
+        # 1. Silero VAD evaluation if pre-cached
         if self._silero_model is not None and len(frame) == 512 and self.sample_rate == 16000:
             try:
                 import torch
@@ -65,7 +95,7 @@ class StreamVADProcessor:
             except Exception:
                 pass
 
-        # Energy-based VAD calculation
+        # 2. Robust energy-based detection with adaptive noise threshold
         rms = float(np.sqrt(np.mean(frame ** 2)))
         return rms > self.energy_threshold
 
@@ -200,4 +230,3 @@ class StreamVADProcessor:
             self.speech_buffer = []
 
         return events
-

@@ -78,7 +78,7 @@ def test_transcribe_longer_than_30s_returns_413(client: TestClient):
 
 
 def test_transcribe_corrupted_audio_returns_400(client: TestClient):
-    """Undecodable or corrupted audio bytes return 400."""
+    """Undecodable or corrupted audio bytes (odd or even length) return 400."""
     corrupt_bytes = b"NOT_A_VALID_AUDIO_FILE_DATA_12345"
     response = client.post(
         "/v1/transcribe",
@@ -86,4 +86,13 @@ def test_transcribe_corrupted_audio_returns_400(client: TestClient):
     )
     assert response.status_code == 400
     assert "Cannot decode audio file" in response.json()["detail"]
+
+    # Even-length non-audio garbage must also return 400
+    even_corrupt_bytes = b"NON_AUDIO_GARBAGE_PAYLOAD_EVEN_LEN_BYTES!"  # 42 bytes
+    response2 = client.post(
+        "/v1/transcribe",
+        files={"file": ("bad.wav", even_corrupt_bytes, "audio/wav")},
+    )
+    assert response2.status_code == 400
+    assert "Cannot decode audio file" in response2.json()["detail"]
 

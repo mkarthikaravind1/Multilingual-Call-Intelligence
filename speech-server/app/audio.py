@@ -1,6 +1,7 @@
 import io
 import math
 import wave
+from typing import Optional
 import numpy as np
 from fastapi import HTTPException, status
 from scipy import signal
@@ -10,15 +11,40 @@ MAX_DURATION_SECONDS = 30.0
 MIN_SAMPLE_RATE = 8000
 SILENCE_ENERGY_THRESHOLD = 0.002  # RMS threshold for silence detection
 
+KNOWN_NON_AUDIO_PREFIXES = (
+    b"PK\x03\x04",   # ZIP/JAR/DOCX
+    b"%PDF",         # PDF
+    b"\x7fELF",      # Linux ELF
+    b"MZ",           # Windows PE
+    b"\x89PNG",      # PNG
+    b"\xff\xd8\xff", # JPEG
+    b"GIF8",         # GIF
+    b"<!DOC",        # HTML
+    b"<html",        # HTML
+    b"<?xml",        # XML
+    b"{\"",          # JSON
+    b"[{\"",         # JSON
+)
 
-def decode_audio_bytes(data: bytes) -> tuple[np.ndarray, float]:
+
+def _looks_like_text(data: bytes, sample_size: int = 128) -> bool:
+    """Checks if payload looks like ASCII/UTF-8 text rather than audio bytes."""
+    sample = data[:sample_size]
+    if not sample:
+        return False
+    printable = sum(1 for b in sample if 32 <= b <= 126 or b in (9, 10, 13))
+    return (printable / len(sample)) > 0.85
+
+
+def decode_audio_bytes(
+    data: bytes,
+    content_type: Optional[str] = None,
+    filename: Optional[str] = None,
+) -> tuple[np.ndarray, float]:
     """
-    Decodes audio bytes (WAV, MP3, FLAC, or raw PCM) into 16 kHz mono float32 numpy array.
-    Returns:
-        (samples, duration_seconds)
-    Raises:
-        HTTPException(400) if audio cannot be decoded or sample rate < 8 kHz
-        HTTPException(413) if duration > 30 seconds
+    Decodes audio bytes (WAV, MP3, FLAC, OGG, or explicit raw PCM) into 16 kHz mono float32 numpy array.
+    Rejects corrupted data, text files, and non-audio binaries with HTTP 400.
+    Rejects audio > 30 s with HTTP 413.
     """
     if not data or len(data) == 0:
         raise HTTPException(
@@ -26,10 +52,24 @@ def decode_audio_bytes(data: bytes) -> tuple[np.ndarray, float]:
             detail="Empty audio payload received",
         )
 
+    # 0. Immediate rejection of common non-audio file headers and plain text
+    for prefix in KNOWN_NON_AUDIO_PREFIXES:
+        if data.startswith(prefix):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot decode audio file. Unsupported format or corrupted data.",
+            )
+
+    if _looks_like_text(data):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot decode audio file. Received text data instead of audio.",
+        )
+
     samples: np.ndarray | None = None
     orig_sr: int | None = None
 
-    # 1. Try PyAV first (handles MP3, WAV, FLAC, OGG, etc.)
+    # 1. Try PyAV first (handles MP3, WAV, FLAC, OGG, AAC, etc.)
     try:
         import av
 
@@ -43,7 +83,6 @@ def decode_audio_bytes(data: bytes) -> tuple[np.ndarray, float]:
                     detail=f"Audio sample rate {orig_sr} Hz is below minimum required {MIN_SAMPLE_RATE} Hz",
                 )
 
-            # Resample directly to 16000 mono float32 using PyAV resampler
             resampler = av.AudioResampler(
                 format="flt",
                 layout="mono",
@@ -60,7 +99,6 @@ def decode_audio_bytes(data: bytes) -> tuple[np.ndarray, float]:
     except HTTPException:
         raise
     except Exception:
-        # Fall back to other decoders if PyAV fails on this input
         pass
 
     # 2. Try standard library wave module (standard WAV format)
@@ -95,11 +133,16 @@ def decode_audio_bytes(data: bytes) -> tuple[np.ndarray, float]:
         except Exception:
             pass
 
-    # 3. Try raw 16-bit little-endian PCM at 16000 or 8000 Hz fallback
-    if samples is None and len(data) % 2 == 0:
+    # 3. Only accept raw PCM if explicitly indicated by mime-type or file extension
+    is_explicit_pcm = False
+    if content_type in ("audio/pcm", "audio/raw", "audio/l16", "application/octet-stream"):
+        is_explicit_pcm = True
+    elif filename and filename.lower().endswith((".pcm", ".raw")):
+        is_explicit_pcm = True
+
+    if samples is None and is_explicit_pcm and len(data) % 2 == 0 and len(data) >= 320:
         try:
             raw_int16 = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
-            # Assume 16kHz mono by default for raw PCM
             samples = raw_int16
         except Exception:
             pass
@@ -142,4 +185,3 @@ def is_silence(samples: np.ndarray, threshold: float = SILENCE_ENERGY_THRESHOLD)
         return True
     rms = np.sqrt(np.mean(samples ** 2))
     return bool(rms < threshold)
-
