@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     # Empty for Amazon S3; the service's address for the others.
     archive_s3_endpoint_url: str = ""
     archive_s3_region: str = ""
+    # How the bucket is reached. "keys": the access key below.
+    # "instance-role": the IAM role of the EC2 server the app runs on (the
+    # key settings stay empty; ARCHIVE_S3_REGION is required).
+    archive_s3_auth: str = "keys"
     archive_s3_access_key_id: str = ""
     archive_s3_secret_access_key: str = ""
     # A folder inside the bucket, when it is shared with something else.

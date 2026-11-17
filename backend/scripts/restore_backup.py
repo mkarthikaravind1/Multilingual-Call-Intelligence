@@ -2,7 +2,9 @@
 
 Uses the storage and the key in the environment (.env): ARCHIVE_STORAGE_*,
 ARCHIVE_S3_* and ARCHIVE_ENCRYPTION_KEY, the same ones the backups were
-made with. From backend/:
+made with. With ARCHIVE_S3_AUTH=instance-role it works through the EC2
+server's IAM role, so run it on that server (or set ARCHIVE_S3_AUTH=keys
+with a key elsewhere). From backend/:
 
     python -m scripts.restore_backup --list
     python -m scripts.restore_backup --latest --out restore.dump

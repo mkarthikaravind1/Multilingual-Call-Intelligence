@@ -17,6 +17,48 @@ class UnsafeConfigurationError(RuntimeError):
     pass
 
 
+def _s3_problems(settings: Settings) -> list[str]:
+    """An S3 bucket that could not be reached the way ARCHIVE_S3_AUTH says."""
+    from app.services.object_storage import S3_AUTH_INSTANCE_ROLE, S3_AUTH_MODES, s3_auth_mode
+
+    mode = s3_auth_mode(settings)
+    if mode not in S3_AUTH_MODES:
+        return ["ARCHIVE_S3_AUTH must be keys or instance-role."]
+
+    def unset(value: str) -> bool:
+        return not value.strip() or value.startswith(PLACEHOLDER_PREFIX)
+
+    if mode == S3_AUTH_INSTANCE_ROLE:
+        problems = [
+            f"{name} must be set for S3 storage with ARCHIVE_S3_AUTH=instance-role."
+            for name, value in (
+                ("ARCHIVE_S3_BUCKET", settings.archive_s3_bucket),
+                ("ARCHIVE_S3_REGION", settings.archive_s3_region),
+            )
+            if unset(value)
+        ]
+        # A key left in place would win over the role in some tools and not
+        # others; with a role there must be no key at all.
+        problems += [
+            f"{name} must be empty with ARCHIVE_S3_AUTH=instance-role."
+            for name, value in (
+                ("ARCHIVE_S3_ACCESS_KEY_ID", settings.archive_s3_access_key_id),
+                ("ARCHIVE_S3_SECRET_ACCESS_KEY", settings.archive_s3_secret_access_key),
+            )
+            if value.strip()
+        ]
+        return problems
+    return [
+        f"{name} must be set for S3 storage."
+        for name, value in (
+            ("ARCHIVE_S3_BUCKET", settings.archive_s3_bucket),
+            ("ARCHIVE_S3_ACCESS_KEY_ID", settings.archive_s3_access_key_id),
+            ("ARCHIVE_S3_SECRET_ACCESS_KEY", settings.archive_s3_secret_access_key),
+        )
+        if unset(value)
+    ]
+
+
 def _data_safety_problems(settings: Settings) -> list[str]:
     """Copies off the server and backups that are asked for but could not
     run, or would send something unencrypted."""
@@ -41,13 +83,7 @@ def _data_safety_problems(settings: Settings) -> list[str]:
     if provider == "local" and not settings.archive_storage_local_dir.strip():
         problems.append("ARCHIVE_STORAGE_LOCAL_DIR is not set.")
     if provider == "s3":
-        for name, value in (
-            ("ARCHIVE_S3_BUCKET", settings.archive_s3_bucket),
-            ("ARCHIVE_S3_ACCESS_KEY_ID", settings.archive_s3_access_key_id),
-            ("ARCHIVE_S3_SECRET_ACCESS_KEY", settings.archive_s3_secret_access_key),
-        ):
-            if not value.strip() or value.startswith(PLACEHOLDER_PREFIX):
-                problems.append(f"{name} must be set for S3 storage.")
+        problems.extend(_s3_problems(settings))
     if settings.backup_enabled and settings.backup_retention_days <= 0:
         problems.append("BACKUP_RETENTION_DAYS must be more than 0.")
     return problems
