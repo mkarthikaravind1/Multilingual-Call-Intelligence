@@ -76,6 +76,33 @@ def test_romanised_malayalam_manglish():
     assert "en" in langs
 
 
+def test_shared_romanised_words_are_not_assigned_to_tamil():
+    # "illa", "alla", "namma", "namaskaram" and "pani" appear in the word
+    # lists of several languages. They must not default to Tamil.
+    assert identify("illa illa") == []
+    assert identify("alla alla") == []
+    assert identify("namma namma") == []
+
+    res_kn = identify("illa sir, service madilla")
+    langs_kn = [r["language"] for r in res_kn]
+    assert "ta" not in langs_kn
+    assert "kn" in langs_kn
+
+    res_ml = identify("illa, entha problem aanu")
+    langs_ml = [r["language"] for r in res_ml]
+    assert "ta" not in langs_ml
+    assert res_ml[0]["language"] == "ml"
+
+
+def test_sir_and_madam_count_as_english():
+    # "sir" and "madam" are English words, even in Indian call-centre speech.
+    assert identify("Good morning sir, the bill is ready madam") == [
+        {"language": "en", "confidence": 1.0}
+    ]
+    res = identify("madam the vehicle is ready")
+    assert [r["language"] for r in res] == ["en"]
+
+
 def test_speed_latency_under_5ms():
     text = "enna problem sir, brake sariya work aagala"
     # Warmup

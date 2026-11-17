@@ -1,7 +1,12 @@
 """Benchmark script for langid accuracy and CPU latency."""
 
+import pathlib
+import sys
 import time
 from typing import Dict, List, Tuple
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
 from langid import identify
 
 TEST_CORPUS: List[Tuple[str, List[str], str]] = [
@@ -35,6 +40,11 @@ TEST_CORPUS: List[Tuple[str, List[str], str]] = [
     # Romanised Malayalam (Manglish) code-mixed
     ("entha problem aanu sir brake work aavunnilla", ["ml", "en"], "Manglish Code-mixed"),
     ("namaskaram sir car wash nannayi cheyyanam", ["ml", "en"], "Manglish Code-mixed"),
+    # Shared Romanised words must not default to Tamil
+    ("illa sir service madilla", ["kn", "en"], "Kanglish shared word"),
+    ("illa entha problem aanu", ["ml", "en"], "Manglish shared word"),
+    ("Good morning sir madam", ["en"], "English politeness"),
+    ("illa alla namma", [], "Shared Romanised words only"),
     # Edge cases
     ("", [], "Empty text"),
     ("   ", [], "Whitespace text"),

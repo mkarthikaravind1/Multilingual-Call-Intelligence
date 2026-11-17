@@ -4,8 +4,11 @@ Detects whether Latin-script tokens / phrases represent English (en),
 Romanised Tamil (ta), Romanised Telugu (te), Romanised Kannada (kn),
 or Romanised Malayalam (ml).
 
+Words that occur in several of the Indic word lists carry no discriminative
+signal, so they are treated as ambiguous and given no vote instead of being
+assigned to whichever language happens to be checked first.
+
 License: Apache-2.0
-Execution time: < 0.2 ms on standard CPU. Zero heavy dependencies.
 """
 
 import re
@@ -15,7 +18,7 @@ from typing import Dict, List, Optional, Tuple
 ROMANIZED_LEXICONS = {
     "ta": {
         # Greetings & conversational
-        "vanakkam", "solunga", "sollunga", "sir", "madam", "aama", "aamam", "illai", "illa",
+        "vanakkam", "solunga", "sollunga", "aama", "aamam", "illai", "illa",
         "seri", "sari", "romba", "nalla", "enna", "edhu", "epdi", "eppo", "enga", "yaar",
         "ethuku", "edhukku", "ippo", "appo", "aprom", "adhu", "idhu", "oru", "dhaan", "thaan",
         # Automotive & service verbs/nouns in Tanglish
@@ -85,53 +88,74 @@ INDIC_CHAR_NGRAMS = {
     "ml": ["yyan", "nnam", "zhin", "aanu", "kkam", "yumo", "kkun"],
 }
 
+# Suffix rules for South Indian languages
+SUFFIX_RULES = {
+    "ta": ("aagala", "udhu", "anga", "unga", "aachu", "kitta", "romba"),
+    "te": ("thundi", "tundi", "aledu", "avvaledu", "andi", "gari"),
+    "kn": ("beku", "agilla", "agide", "iddini"),
+    "ml": ("anam", "unnu", "ichu", "undu"),
+}
+
+# Word -> languages that list it. Words listed by more than one language
+# (e.g. "illa", "alla", "namma") cannot tell us which language is spoken.
+LEXICON_INDEX: Dict[str, Tuple[str, ...]] = {}
+for _lang, _words in ROMANIZED_LEXICONS.items():
+    for _word in _words:
+        _langs = LEXICON_INDEX.get(_word, ())
+        if _lang not in _langs:
+            LEXICON_INDEX[_word] = _langs + (_lang,)
+
 
 def tokenize_latin(text: str) -> List[str]:
     """Extract lowercased Latin alphabetic tokens."""
     return [w.lower() for w in re.findall(r"[A-Za-z]+", text)]
 
 
-def classify_latin_token(token: str) -> Tuple[str, float]:
+def classify_latin_token(token: str) -> Optional[Tuple[str, float]]:
     """Classify a single Latin word into ta, te, kn, ml, or en.
 
-    Returns (language_code, confidence_weight).
+    Returns (language_code, confidence_weight), or None when the word is
+    ambiguous (it belongs to several Indic word lists and gives no signal).
     """
     token_lower = token.lower()
 
-    # Exact vocabulary match
-    for lang, vocab in ROMANIZED_LEXICONS.items():
-        if token_lower in vocab:
-            return lang, 1.0
-
+    # English words come first so words like "sir" and "madam" never count
+    # towards an Indian language.
     if token_lower in ENGLISH_VOCAB:
         return "en", 1.0
 
-    # N-gram matching
+    lexicon_langs = LEXICON_INDEX.get(token_lower)
+    if lexicon_langs:
+        if len(lexicon_langs) == 1:
+            return lexicon_langs[0], 1.0
+        return None
+
+    # N-gram matching; only a unique winner is trusted
     ngram_scores: Dict[str, int] = {lang: 0 for lang in INDIC_CHAR_NGRAMS}
     for lang, ngrams in INDIC_CHAR_NGRAMS.items():
         for ng in ngrams:
             if ng in token_lower:
                 ngram_scores[lang] += 1
 
-    best_indic_lang = max(ngram_scores, key=ngram_scores.get)
-    best_score = ngram_scores[best_indic_lang]
+    best_score = max(ngram_scores.values())
+    if best_score >= 1:
+        winners = [lang for lang, score in ngram_scores.items() if score == best_score]
+        if len(winners) == 1:
+            return winners[0], 0.7
+        # A tie between languages is ambiguous; try the suffix rules instead.
+
+    suffix_langs = [
+        lang for lang, suffixes in SUFFIX_RULES.items()
+        if any(token_lower.endswith(sfx) for sfx in suffixes)
+    ]
+    if len(suffix_langs) == 1:
+        return suffix_langs[0], 0.8
+    if len(suffix_langs) > 1:
+        return None
 
     if best_score >= 1:
-        return best_indic_lang, 0.7
-
-    # Suffix heuristics for South Indian languages:
-    # Tamil verbal/case suffixes: -aagala, -udhu, -anga, -unga, -aachu, -kitta
-    if any(token_lower.endswith(sfx) for sfx in ("aagala", "udhu", "anga", "unga", "aachu", "kitta", "romba")):
-        return "ta", 0.8
-    # Telugu verbal suffixes: -thundi, -aledu, -gari, -andi
-    if any(token_lower.endswith(sfx) for sfx in ("thundi", "tundi", "aledu", "avvaledu", "andi", "gari")):
-        return "te", 0.8
-    # Kannada: -beku, -agilla, -agide
-    if any(token_lower.endswith(sfx) for sfx in ("beku", "agilla", "agide", "iddini")):
-        return "kn", 0.8
-    # Malayalam: -anam, -unnu, -illa, -undu
-    if any(token_lower.endswith(sfx) for sfx in ("anam", "unnu", "ichu", "undu")):
-        return "ml", 0.8
+        # Indic-looking word that several languages could claim
+        return None
 
     # Default fallback for unrecognised Latin word
     return "en", 0.5

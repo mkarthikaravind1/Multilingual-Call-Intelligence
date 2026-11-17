@@ -24,7 +24,7 @@ All dependencies, models, and datasets strictly use commercial-friendly open-sou
 > **Note on Model Selection for Romanised Indian Languages:**
 > - Heavy models like AI4Bharat IndicLID v2 require PyTorch (~1GB+ package size), have high inference latency (50–200 ms on CPU), and introduce complex neural dependencies.
 > - FastText standard `lid.176` models do not identify Romanised South Indian languages (classifying Romanised Tamil as English, Tagalog, or Indonesian).
-> - Our custom subword and morphological engine operates in **14.7 microseconds (0.015 ms)** on standard CPU with zero heavy dependencies, achieving 100% accuracy on our multilingual test corpus under Apache-2.0.
+> - Our custom subword and morphological engine runs in roughly **15 microseconds per call** on one CPU core in our measurements, with no dependencies outside the Python standard library.
 
 ---
 
@@ -41,7 +41,11 @@ identify("வணக்கம் சார் உங்கள் வண்டி 
 
 # Code-mixed Romanised Tamil (Tanglish)
 identify("enna problem sir, brake sariya work aagala")
-# -> [{'language': 'ta', 'confidence': 0.54}, {'language': 'en', 'confidence': 0.46}]
+# -> [{'language': 'en', 'confidence': 0.54}, {'language': 'ta', 'confidence': 0.46}]
+
+# Kannada with the shared word "illa" (also listed for Tamil and Malayalam)
+identify("illa sir service madilla")
+# -> [{'language': 'en', 'confidence': 0.59}, {'language': 'kn', 'confidence': 0.41}]
 
 # Pure English
 identify("Good morning sir your vehicle brake pads have been replaced")
@@ -50,17 +54,45 @@ identify("Good morning sir your vehicle brake pads have been replaced")
 # Empty or unclear text
 identify("1234567")
 # -> []
+
+# Only words shared by several languages: no language can be named
+identify("illa illa")
+# -> []
 ```
 
-### Measured Accuracy & Latency (CPU)
+### Smoke test & indicative latency
 
-Run the benchmark suite:
+The bundled benchmark corpus is a small, hand-written set of 28 lines:
+
 ```bash
 python benchmarks/benchmark_langid.py
 ```
 
-- **Accuracy**: **100.0%** across native script, pure English, Tanglish, Tenglish, Kanglish, and Manglish service dialogues.
-- **CPU Speed**: **14.7 microseconds (0.0147 ms)** per identification call (~68,000 calls/second on a single CPU core).
+- **Corpus result**: 28 of 28 lines matched. This is a smoke test of the
+  word lists, not a real-world accuracy measurement - the corpus was written
+  by us, and real call transcripts contain spellings, names and loanwords
+  that are not in the lists.
+- **Latency**: about **15 microseconds per call** (roughly 67,000 calls per
+  second on one CPU core) measured on Apple Silicon. Latency will differ on
+  other hardware; run the script to measure your own.
+
+### Known limitations
+
+- **Shared Romanised words**: `illa`, `alla`, `namma`, `namaskaram` and
+  `pani` appear in more than one language's word list. They now contribute
+  no score instead of being assigned to whichever language is checked first.
+  If a sentence consists only of such words, `identify()` returns `[]`
+  rather than guessing.
+- **English politeness words**: `sir` and `madam` are treated as English,
+  so plain English call lines no longer lean towards Tamil.
+- **Romanised coverage**: detection depends on the word lists, letter
+  patterns and suffixes in `langid/romanized.py`. Unfamiliar Romanised words
+  fall back to English with a reduced weight (0.5), so very creative
+  spellings can push a sentence towards English.
+- **Five languages only**: anything else is likely to be labelled English or
+  one of the five supported codes.
+- **Confidence is relative**, not a calibrated probability; a score of 0.54
+  means "slightly ahead of the other candidate", not "54% certain".
 
 ---
 
@@ -99,7 +131,7 @@ python -m evalkit.asr.dataset_builder --output data/phone_asr_eval
 ### B2. LLM Scoring (`evalkit.llm`)
 
 Evaluates OpenAI-compatible endpoints (`POST <base-url>/chat/completions`) on structured extraction tasks:
-- **`complaints`**: Extracts categories from `[Cost, Hygiene, Hospitality, Service Quality, Turnaround Time, Communication, Parts Availability, Staff Behaviour, Documentation, Other]`.
+- **`complaints`**: Extracts categories from `[Cost, Hygiene, Hospitality, Service Quality, Turnaround Time, Communication, Parts Availability, Staff Behaviour, Documentation, Other]`. This list mirrors `COMPLAINT_CATEGORIES` in `backend/app/core/constants.py`; keep both in sync when either changes.
 - **`sentiment`**: Classifies customer sentiment into `[POSITIVE, NEUTRAL, NEGATIVE, FRUSTRATED, ESCALATING]`.
 
 ```bash

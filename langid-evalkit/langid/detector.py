@@ -13,7 +13,7 @@ License: Apache-2.0
 import unicodedata
 from typing import Dict, List, TypedDict
 
-from langid.scripts import count_script_chars, get_char_script
+from langid.scripts import count_script_chars
 from langid.romanized import classify_latin_token, tokenize_latin
 
 
@@ -66,7 +66,11 @@ def identify(text: str) -> List[LanguageResult]:
         latin_tokens = tokenize_latin(normalized_text)
         if latin_tokens:
             for tok in latin_tokens:
-                pred_lang, weight = classify_latin_token(tok)
+                prediction = classify_latin_token(tok)
+                if prediction is None:
+                    # Word shared by several languages (e.g. "illa") - no vote
+                    continue
+                pred_lang, weight = prediction
                 lang_weights[pred_lang] += len(tok) * weight
         else:
             # Fallback if latin characters exist but no standard regex token
