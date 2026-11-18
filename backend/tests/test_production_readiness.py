@@ -602,7 +602,7 @@ def test_unsafe_production_configuration_is_refused():
         cors_allowed_origins="*",
     )
     problems = configuration_problems(unsafe)
-    assert len(problems) == 7
+    assert len(problems) == 8
     assert any("PLIVO_ICR_DIAL_TARGETS" in problem for problem in problems)
     with pytest.raises(UnsafeConfigurationError):
         check_configuration(unsafe, logging.getLogger("test"))
@@ -644,3 +644,54 @@ def test_example_placeholders_are_refused_in_production():
 
     (problem,) = configuration_problems(unedited)
     assert "AUTH_SECRET_KEY" in problem and "GROQ_API_KEY" in problem
+
+
+def test_production_needs_https_addresses():
+    plain = _settings(
+        app_env="production",
+        auth_secret_key="x" * 40,
+        database_url="postgresql+psycopg://u:p@db/app",
+        cors_allowed_origins="https://calls.example.com,http://calls.example.com",
+        plivo_auth_token="real",
+        plivo_public_base_url="http://calls.example.com",
+        plivo_stream_base_url="wss://calls.example.com",
+        plivo_icr_dial_targets="+914400000000",
+    )
+
+    problems = configuration_problems(plain)
+
+    assert len(problems) == 2
+    assert any("CORS_ALLOWED_ORIGINS" in p and "http://calls.example.com" in p for p in problems)
+    assert any("PLIVO_PUBLIC_BASE_URL" in p for p in problems)
+
+    secure = plain.model_copy(
+        update={
+            "cors_allowed_origins": "https://calls.example.com",
+            "plivo_public_base_url": "https://calls.example.com",
+        }
+    )
+    assert configuration_problems(secure) == []
+
+
+def test_only_caddy_is_open_to_the_internet():
+    from pathlib import Path
+
+    import yaml
+
+    deploy = Path(__file__).resolve().parents[2] / "deploy"
+    services = yaml.safe_load((deploy / "docker-compose.prod.yml").read_text(encoding="utf-8"))[
+        "services"
+    ]
+
+    for name, service in services.items():
+        for port in service.get("ports", []):
+            if name == "caddy":
+                assert port in {"80:80", "443:443", "443:443/udp"}
+            else:
+                assert port.startswith("127.0.0.1:"), f"{name} publishes {port} to everyone"
+    assert "./caddy/Caddyfile:/etc/caddy/Caddyfile:ro" in services["caddy"]["volumes"]
+    assert any(v.startswith("caddy_data:") for v in services["caddy"]["volumes"])
+
+    caddyfile = (deploy / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+    assert "{$PUBLIC_DOMAIN}" in caddyfile and "reverse_proxy web:80" in caddyfile
+    assert "{$GRAFANA_DOMAIN}" in caddyfile and "reverse_proxy grafana:3000" in caddyfile

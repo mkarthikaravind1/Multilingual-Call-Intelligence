@@ -1,0 +1,31 @@
+# The HTTPS front door of the production stack (docker-compose.prod.yml).
+#
+# Caddy gets and renews Let's Encrypt certificates for both names by itself,
+# so their DNS A records must point at this server before it starts. Plain
+# http:// is redirected to https://.
+
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	header Strict-Transport-Security "max-age=31536000"
+	# Caddy sets X-Forwarded-For itself and drops any a client sends, so the
+	# backend sees the real client address (the login rate limit uses it).
+}
+
+# The web app, the API, Plivo's webhooks and its wss:// media stream.
+{$PUBLIC_DOMAIN} {
+	import common
+	reverse_proxy web:80 {
+		# A config reload would otherwise close every open WebSocket at
+		# once, cutting the live calls.
+		stream_close_delay 30m
+	}
+}
+
+# Grafana, the address alert e-mails link to (GRAFANA_URL).
+{$GRAFANA_DOMAIN} {
+	import common
+	reverse_proxy grafana:3000
+}
