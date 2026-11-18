@@ -140,7 +140,7 @@ def _sweeper(call_service, telephony, clock, completed) -> StaleCallSweeper:
         telephony.stream_is_open,
         complete,
         idle_seconds=600.0,
-        call_id_prefixes=("plivo-",),
+        is_phone_call=lambda call_id: call_id.startswith("plivo-"),
         clock=clock,
     )
 
@@ -241,7 +241,7 @@ def test_one_failing_call_does_not_stop_the_sweep():
         telephony.stream_is_open,
         complete,
         idle_seconds=600.0,
-        call_id_prefixes=("plivo-",),
+        is_phone_call=lambda call_id: call_id.startswith("plivo-"),
         clock=clock,
     )
 

@@ -7,7 +7,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from uuid import uuid4
 
-from app.ai.asr.provider import ASRProvider, ASRResult, NoSpeechDetected, TimedText
+from app.ai.asr.provider import (
+    ASRProvider,
+    ASRResult,
+    NoSpeechDetected,
+    TimedText,
+    transcribe_in_supported_language,
+)
 from app.ai.language.provider import LanguageIdentificationProvider
 from app.domain.conversation import Conversation
 from app.domain.customer_language import main_indic_language
@@ -128,12 +134,9 @@ class PostCallRetranscriptionService:
         self, window: _Window, live: tuple[Utterance, ...]
     ) -> list[Utterance]:
         try:
-            if window.language_hint is None:
-                result = self._asr_provider.transcribe(window.audio)
-            else:
-                result = self._asr_provider.transcribe(
-                    window.audio, language_hint=window.language_hint
-                )
+            result = transcribe_in_supported_language(
+                self._asr_provider, window.audio, window.language_hint
+            )
         except NoSpeechDetected:
             return []
 

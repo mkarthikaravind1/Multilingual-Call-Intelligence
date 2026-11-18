@@ -48,6 +48,7 @@ class RedisTelephonyCallMappingRepository(TelephonyCallMappingRepository):
         ttl = int(self._ttl_seconds) if self._ttl_seconds and self._ttl_seconds > 0 else None
         try:
             self._client.set(self._key(mapping.provider_call_id), _serialize(mapping), ex=ttl)
+            self._client.set(self._call_key(mapping.call_id), _serialize(mapping), ex=ttl)
         except Exception as exc:
             raise RedisTelephonyCallMappingError(
                 f"Redis save failed for provider_call_id {mapping.provider_call_id!r}."
@@ -69,5 +70,24 @@ class RedisTelephonyCallMappingRepository(TelephonyCallMappingRepository):
                 f"Corrupt telephony call mapping for provider_call_id {provider_call_id!r}."
             ) from exc
 
+    def get_by_call_id(self, call_id: str) -> TelephonyCallMapping | None:
+        try:
+            raw = self._client.get(self._call_key(call_id))
+        except Exception as exc:
+            raise RedisTelephonyCallMappingError(
+                f"Redis get failed for call {call_id!r}."
+            ) from exc
+        if raw is None:
+            return None
+        try:
+            return _deserialize(raw)
+        except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
+            raise RedisTelephonyCallMappingError(
+                f"Corrupt telephony call mapping for call {call_id!r}."
+            ) from exc
+
     def _key(self, provider_call_id: str) -> str:
         return f"{self._key_prefix}:{provider_call_id}"
+
+    def _call_key(self, call_id: str) -> str:
+        return f"{self._key_prefix}:by-call:{call_id}"

@@ -133,6 +133,21 @@ class LiveChunkProcessingService:
             track.sequence_base = track.next_sequence
             track.completed = False
 
+    def skip_chunk(self, call_id: str, chunk: AudioChunk) -> None:
+        """A chunk left out on purpose (the call is on hold): the chunk after
+        it is the next one expected."""
+        with self._guard:
+            state = self._streams.setdefault(call_id, _StreamState())
+        track_state = state.tracks.setdefault(chunk.track, _TrackState())
+        track_state.next_sequence = max(
+            track_state.next_sequence, chunk.sequence + track_state.sequence_base + 1
+        )
+        track_state.last_end_time = max(
+            track_state.last_end_time, chunk.end_time + state.time_base
+        )
+        track_state.completed = chunk.is_final
+        state.last_used = self._clock()
+
     def process_chunk(self, call_id: str, chunk: AudioChunk) -> ChunkProcessingResult:
         if not isinstance(call_id, str) or not call_id.strip():
             raise LiveChunkProcessingError("call_id must not be empty.")

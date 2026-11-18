@@ -37,6 +37,12 @@ class LanguageLock:
         state = self._speakers.get(speaker)
         return None if state is None else state.locked
 
+    def likely_language(self, speaker: Hashable) -> str | None:
+        """The speaker's locked language, else the Indian language last heard
+        from them: the best guess when the ASR names an unsupported one."""
+        state = self._speakers.get(speaker)
+        return None if state is None else state.locked or state.candidate
+
     def observe(self, speaker: Hashable, language: str) -> None:
         """A chunk of the speaker's audio was transcribed as language."""
         if not self._lock_after:

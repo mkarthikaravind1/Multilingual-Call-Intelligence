@@ -57,6 +57,8 @@ class PlivoConfigurationError(Exception):
 
 
 class PlivoTelephonyProvider(TelephonyProvider):
+    name = "plivo"
+
     def __init__(self, settings: Settings | None = None) -> None:
         settings = settings or get_settings()
         auth_token = settings.plivo_auth_token.strip()

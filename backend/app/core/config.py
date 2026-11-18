@@ -229,6 +229,22 @@ class Settings(BaseSettings):
     plivo_icr_dial_targets: str = ""
     plivo_icr_caller_id: str = ""
     plivo_icr_dial_timeout_seconds: int = 30
+    # TELEPHONY_PROVIDER=asterisk: calls reach the backend through the bridge
+    # service (telephony-bridge/), which signs its requests with this secret.
+    # The PLIVO_STREAM_* speech settings above apply to its audio as well.
+    asterisk_bridge_secret: str = "not_configured"
+    # The addresses the bridge reaches the backend on.
+    asterisk_public_base_url: str = ""
+    asterisk_stream_base_url: str = "not_configured"
+    # Where the backend reaches the bridge, to place calls from the app and
+    # to hang up and hold them. Empty: the app cannot act on phone calls.
+    asterisk_bridge_control_url: str = ""
+    # Who a call is connected to when no location's executives are known:
+    # comma-separated phone numbers (E.164) and/or SIP addresses
+    # (sip:1002@pbx.example.com), rung together.
+    asterisk_icr_dial_targets: str = ""
+    asterisk_icr_caller_id: str = ""
+    asterisk_icr_dial_timeout_seconds: int = 30
     call_mapping_store_provider: str = "in_memory"
     call_mapping_key_prefix: str = "telephony_call_mapping"
     # CRM boundary: "none" (no CRM connected) or "json_file" (crm_json_path).

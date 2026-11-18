@@ -37,6 +37,7 @@ from app.services.call_workflow_service import CallWorkflowService
 from app.services.customer_summary_delivery_service import CustomerSummaryDeliveryService
 from app.services.learning_management_service import LearningManagementService
 from app.services.live_chunk_processing_service import LiveChunkProcessingService
+from app.services.phone_call_service import PhoneCallService
 from app.services.telephony_call_service import TelephonyCallService
 from app.telephony.provider import TelephonyProvider
 from starlette.requests import HTTPConnection
@@ -62,6 +63,8 @@ class ApiServices:
 
     telephony_provider: TelephonyProvider | None = None
     telephony_call_service: TelephonyCallService | None = None
+    # Phone calls the app can act on; None unless Asterisk's bridge is set up.
+    phone_calls: PhoneCallService | None = None
     live_chunk_processing_service: LiveChunkProcessingService | None = None
     customer_summary_delivery_service: CustomerSummaryDeliveryService | None = None
     asr_provider: ASRProvider | None = None
@@ -243,6 +246,10 @@ def get_optional_call_customer_service(
     connection: HTTPConnection,
 ) -> CallCustomerService | None:
     return connection.app.state.services.call_customer_service
+
+
+def get_phone_calls(connection: HTTPConnection) -> PhoneCallService | None:
+    return getattr(connection.app.state.services, "phone_calls", None)
 
 
 def get_call_customer_service(connection: HTTPConnection) -> CallCustomerService:

@@ -122,6 +122,9 @@ class TelephonyStreamError(Exception):
 
 
 class TelephonyProvider(ABC):
+    # The provider's webhooks are served under /telephony/<name>/.
+    name: str = ""
+
     @abstractmethod
     def validate_signature(
         self, headers: Mapping[str, str], url: str, params: Mapping[str, str]
