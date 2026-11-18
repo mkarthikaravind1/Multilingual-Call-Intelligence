@@ -1,11 +1,10 @@
-# Convenience: everything for local development in one install, including
-# the large pyannote/torch stack for local speaker diarization.
-#
-#   pip install -r requirements.txt
-#
-# The backend's dependencies are split by purpose (pick what you need):
-#   backend/requirements-api.txt          API server runtime (Docker image)
-#   backend/requirements-dev.txt          API runtime + test tools (CI)
-#   backend/requirements-diarization.txt  pyannote/torch, only for DIARIZATION_PROVIDER=pyannote
--r backend/requirements-dev.txt
--r backend/requirements-diarization.txt
+fastapi>=0.110.0
+uvicorn>=0.28.0
+websockets>=12.0
+pydantic>=2.6.0
+numpy>=1.26.0
+soundfile>=0.12.1
+requests>=2.31.0
+faster-whisper>=1.0.0
+aiofiles>=23.2.0
+python-multipart>=0.0.9
