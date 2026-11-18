@@ -36,6 +36,8 @@ def _to_model(summary: PostCallSummary) -> PostCallSummaryModel:
             if summary.service_estimate is None
             else call_estimate_to_json(summary.service_estimate)
         ),
+        sms_concern=summary.sms_concern,
+        sms_next_step=summary.sms_next_step,
     )
 
 
@@ -68,6 +70,8 @@ def _to_domain(model: PostCallSummaryModel) -> PostCallSummary:
             if model.service_estimate is None
             else call_estimate_from_json(model.service_estimate)
         ),
+        sms_concern=model.sms_concern or "",
+        sms_next_step=model.sms_next_step or "",
     )
 
 

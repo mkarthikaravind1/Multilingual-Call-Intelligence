@@ -89,6 +89,29 @@ def _data_safety_problems(settings: Settings) -> list[str]:
     return problems
 
 
+def _msg91_problems(settings: Settings) -> list[str]:
+    """MSG91 sends only DLT-approved templates; every id they need must be set."""
+    problems = [
+        f"{name} is required to send customer summaries through MSG91."
+        for name, value in (
+            ("MSG91_AUTH_KEY", settings.msg91_auth_key),
+            ("MSG91_DLT_ENTITY_ID", settings.msg91_dlt_entity_id),
+            ("MSG91_TEMPLATE_ID_FULL", settings.msg91_template_id_full),
+            ("MSG91_TEMPLATE_ID_CONCERN", settings.msg91_template_id_concern),
+            ("MSG91_TEMPLATE_ID_GENERAL", settings.msg91_template_id_general),
+            ("SMS_BRAND_NAME", settings.sms_brand_name),
+        )
+        if value.strip() in _UNSET or value.startswith(PLACEHOLDER_PREFIX)
+    ]
+    sender_id = settings.customer_summary_sms_sender_id.strip()
+    if not (len(sender_id) == 6 and sender_id.isascii() and sender_id.isalpha()):
+        problems.append(
+            "CUSTOMER_SUMMARY_SMS_SENDER_ID must be the 6-letter DLT header to send "
+            "customer summaries through MSG91."
+        )
+    return problems
+
+
 def configuration_problems(settings: Settings) -> list[str]:
     problems: list[str] = []
 
@@ -153,6 +176,8 @@ def configuration_problems(settings: Settings) -> list[str]:
                 "SMS_GATE_USERNAME and SMS_GATE_PASSWORD are required to send customer "
                 "summaries through the SMS gateway."
             )
+        elif delivery == "msg91":
+            problems.extend(_msg91_problems(settings))
 
     if settings.recording_enabled:
         # Imported here: only this check needs the encryption library.

@@ -16,6 +16,7 @@ from app.services.customer_summary_delivery_records import (
     CustomerSummaryDeliveryRecords,
     error_text,
 )
+from app.messaging.dlt_templates import FittedSms
 from app.services.customer_summary_message_service import CustomerSummaryMessageService
 from app.services.customer_summary_repository import CustomerSummaryDeliveryRepository
 
@@ -54,11 +55,13 @@ class CustomerSummaryDeliveryProvider(ABC):
         message: str,
         channel: MessagingChannel,
         delivery_key: str,
+        template: FittedSms | None = None,
     ) -> str:
         """Like send_summary, for one delivery that may be attempted again
         (delivery_key is the same every time). A provider that can tell its
         gateway "this is the same message" overrides this, so a repeated
-        attempt cannot reach the customer twice."""
+        attempt cannot reach the customer twice. template: the DLT template
+        message is filled from, for a provider that sends only those."""
         return self.send_summary(contact, message, channel)
 
 
@@ -151,21 +154,26 @@ class CustomerSummaryDeliveryService:
             contact.preferred_channel if channel is None else channel
         )
         message = summary.customer_summary
+        template = None
         if self._message_service is not None:
             try:
-                message = self._message_service.build_message(
-                    summary, contact, selected_channel
-                ).content
+                built = self._message_service.build_message(summary, contact, selected_channel)
+                message, template = built.content, built.template
             except PermissionError:
                 # No consent: _send() makes that decision and records the
                 # rejection; the message is never handed to the provider.
                 pass
         if not message.strip():
             raise ValueError("message must not be empty.")
-        return self._send(summary.call_id, contact, selected_channel, message)
+        return self._send(summary.call_id, contact, selected_channel, message, template)
 
     def _send(
-        self, call_id: str, contact: CustomerContact, channel: MessagingChannel, message: str
+        self,
+        call_id: str,
+        contact: CustomerContact,
+        channel: MessagingChannel,
+        message: str,
+        template: FittedSms | None = None,
     ) -> CustomerSummaryDelivery:
         now = time()
         idempotency_key = f"customer-summary:{call_id}:{contact.customer_id}:{channel.value}"
@@ -198,7 +206,7 @@ class CustomerSummaryDeliveryService:
 
         try:
             provider_message_id = self._provider.send_summary_once(
-                contact, message, channel, idempotency_key
+                contact, message, channel, idempotency_key, template=template
             )
         except Exception as exc:
             return self._records.finish(

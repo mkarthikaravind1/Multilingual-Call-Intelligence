@@ -263,6 +263,19 @@ class Settings(BaseSettings):
     sms_gate_password: str = ""
     sms_gate_sim_number: int | None = None
     sms_gate_ttl_seconds: int = 86400
+    # MSG91 (customer_summary_delivery_provider=msg91): DLT-registered SMS.
+    # Only approved templates are sent (app/messaging/dlt_templates.py);
+    # each MSG91 template id below is linked to its DLT template id, the
+    # entity id and the sender id (customer_summary_sms_sender_id) in the
+    # MSG91 panel.
+    msg91_auth_key: str = ""
+    msg91_flow_url: str = "https://control.msg91.com/api/v5/flow"
+    msg91_dlt_entity_id: str = ""
+    msg91_template_id_full: str = ""
+    msg91_template_id_concern: str = ""
+    msg91_template_id_general: str = ""
+    # The company name written into the approved template wording.
+    sms_brand_name: str = ""
 
     # --- Production readiness ---
     # Comma-separated browser origins allowed to call the API.
