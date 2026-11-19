@@ -728,7 +728,20 @@ async def _process_chunk(
         return
     if conversation.on_hold:
         # Hold music, or the executive talking to someone else: not part
-        # of the conversation, and not a sign of poor audio either.
+        # of the conversation, and not a sign of poor audio either. The
+        # chunks after the hold still follow on from this one.
+        await run_in_threadpool(
+            live_chunk_processing_service.skip_chunk,
+            call_id,
+            AudioChunk(
+                sequence=chunk_sequence,
+                start_time=chunk.start_time,
+                end_time=chunk.end_time,
+                audio=chunk.audio,
+                is_final=is_final,
+                track=track,
+            ),
+        )
         LIVE_CHUNKS.inc(stream, "on_hold")
         return
 

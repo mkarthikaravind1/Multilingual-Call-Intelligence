@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { toUserErrorMessage } from '../api/errors'
@@ -9,6 +9,7 @@ import { useKeepSessionAlive } from '../auth/useKeepSessionAlive'
 import type { EscalationViewModel } from '../features/escalation/types/view-models'
 import { callRestService } from '../features/live-call/services/callRestService'
 import { CallHeader } from '../features/live-call/components/CallHeader'
+import { ClickToCallForm } from '../features/live-call/components/ClickToCallForm'
 import { AlertsPanel } from '../features/live-call/components/AlertsPanel'
 import { ComplaintPanel } from '../features/live-call/components/ComplaintPanel'
 import { NextQuestionPanel } from '../features/live-call/components/NextQuestionPanel'
@@ -62,11 +63,37 @@ export function LiveCallPage() {
 
   const [isStarting, setIsStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
+  // Start new call rings real phones when the phone system and this user's
+  // dial target allow it; otherwise it opens a call to fill in by hand.
+  const [canPlaceCalls, setCanPlaceCalls] = useState(false)
+  const [isDialling, setIsDialling] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    callRestService
+      .getClickToCallStatus()
+      .then((status) => {
+        if (!cancelled) {
+          setCanPlaceCalls(status.available)
+        }
+      })
+      .catch(() => {
+        // Roles that take no calls, or an older server: the manual call stays.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const startNewCall = useCallback(async () => {
-    setIsStarting(true)
     setStartError(null)
 
+    if (canPlaceCalls) {
+      setIsDialling(true)
+      return
+    }
+
+    setIsStarting(true)
     try {
       const created = await callRestService.startManualCall()
       openLiveCall(created.call_id)
@@ -75,7 +102,25 @@ export function LiveCallPage() {
     } finally {
       setIsStarting(false)
     }
-  }, [openLiveCall])
+  }, [canPlaceCalls, openLiveCall])
+
+  const callCustomer = useCallback(
+    async (customerNumber: string) => {
+      setIsStarting(true)
+      setStartError(null)
+
+      try {
+        const created = await callRestService.startClickToCall(customerNumber)
+        setIsDialling(false)
+        openLiveCall(created.call_id)
+      } catch (err) {
+        setStartError(toUserErrorMessage(err, 'Unable to call the customer.'))
+      } finally {
+        setIsStarting(false)
+      }
+    },
+    [openLiveCall],
+  )
 
   return (
     <section className="page-shell live-call-page">
@@ -100,6 +145,18 @@ export function LiveCallPage() {
         aiStatus={liveCall.analysis?.aiStatus ?? null}
         loggingStatuses={liveCall.analysis?.loggingStatuses ?? []}
       >
+        {isDialling && (
+          <ClickToCallForm
+            isCalling={isStarting}
+            onCall={(customerNumber) => {
+              void callCustomer(customerNumber)
+            }}
+            onCancel={() => {
+              setIsDialling(false)
+              setStartError(null)
+            }}
+          />
+        )}
         {canManageEscalations && <TestAudioPanel replay={testAudio} />}
       </CallHeader>
 
@@ -141,9 +198,20 @@ export function LiveCallPage() {
                 time.
               </li>
               <li>
-                Press <strong>Start new call</strong> when the conversation
-                begins. The transcript, complaints, tone and suggested
-                questions update live as you talk.
+                {canPlaceCalls ? (
+                  <>
+                    Press <strong>Start new call</strong> and enter the
+                    customer's number. Your phone rings first, then the
+                    customer's.
+                  </>
+                ) : (
+                  <>
+                    Press <strong>Start new call</strong> when the conversation
+                    begins.
+                  </>
+                )}{' '}
+                The transcript, complaints, tone and suggested questions update
+                live as you talk.
               </li>
               <li>
                 Press <strong>Complete call</strong> when it ends to get the

@@ -20,7 +20,7 @@ class StaleCallSweeper:
 
     A call is stale once its media stream is closed and nothing more was
     said for idle_seconds. Only calls started by a telephony provider are
-    looked at (call_id_prefixes), never manual ones."""
+    looked at (is_phone_call), never manual ones."""
 
     def __init__(
         self,
@@ -29,14 +29,14 @@ class StaleCallSweeper:
         complete_call: Callable[[str, float], object],
         *,
         idle_seconds: float,
-        call_id_prefixes: tuple[str, ...],
+        is_phone_call: Callable[[str], bool],
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._call_service = call_service
         self._stream_is_open = stream_is_open
         self._complete_call = complete_call
         self._idle_seconds = idle_seconds
-        self._call_id_prefixes = call_id_prefixes
+        self._is_phone_call = is_phone_call
         self._clock = clock
         # call_id -> (what had been said, when the call was first seen
         # like that with no open stream). Per instance: after a restart
@@ -92,7 +92,7 @@ class StaleCallSweeper:
                 conversation
                 for conversation in page
                 if conversation.status is ConversationStatus.ACTIVE
-                and conversation.call_id.startswith(self._call_id_prefixes)
+                and self._is_phone_call(conversation.call_id)
             )
         return calls
 

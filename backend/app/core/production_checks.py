@@ -112,6 +112,60 @@ def _msg91_problems(settings: Settings) -> list[str]:
     return problems
 
 
+def _asterisk_problems(settings: Settings) -> list[str]:
+    problems: list[str] = []
+    secret = settings.asterisk_bridge_secret.strip()
+    if (
+        secret in _UNSET
+        or secret.startswith(PLACEHOLDER_PREFIX)
+        or len(secret) < MIN_SECRET_LENGTH
+    ):
+        problems.append(
+            f"ASTERISK_BRIDGE_SECRET must be a random value of at least {MIN_SECRET_LENGTH} "
+            "characters."
+        )
+    if not settings.telephony_stream_auth_required:
+        problems.append("TELEPHONY_STREAM_AUTH_REQUIRED must be true when telephony is enabled.")
+    if not settings.asterisk_stream_base_url.strip().startswith("wss://"):
+        problems.append("ASTERISK_STREAM_BASE_URL must be a wss:// URL.")
+    if not settings.asterisk_public_base_url.strip().startswith("https://"):
+        problems.append(
+            "ASTERISK_PUBLIC_BASE_URL must be the https:// address the bridge reaches."
+        )
+    if not settings.asterisk_icr_dial_targets.strip():
+        problems.append(
+            "ASTERISK_ICR_DIAL_TARGETS is empty: incoming calls would not be connected to an ICR."
+        )
+    return problems
+
+
+def _plivo_problems(settings: Settings) -> list[str]:
+    if settings.plivo_auth_token.strip() in _UNSET:
+        return []  # telephony is off
+    problems: list[str] = []
+    if not settings.plivo_validate_signatures:
+        problems.append("PLIVO_VALIDATE_SIGNATURES must be true when telephony is enabled.")
+    if not settings.telephony_stream_auth_required:
+        problems.append("TELEPHONY_STREAM_AUTH_REQUIRED must be true when telephony is enabled.")
+    if not settings.plivo_stream_base_url.strip().startswith("wss://"):
+        problems.append("PLIVO_STREAM_BASE_URL must be a wss:// URL.")
+    if not settings.plivo_public_base_url.strip().startswith("https://"):
+        problems.append(
+            "PLIVO_PUBLIC_BASE_URL must be the https:// address Plivo's webhooks reach."
+        )
+    if not settings.plivo_icr_dial_targets.strip():
+        problems.append(
+            "PLIVO_ICR_DIAL_TARGETS is empty: incoming calls would not be connected to an ICR."
+        )
+    return problems
+
+
+def _telephony_problems(settings: Settings) -> list[str]:
+    if settings.telephony_provider.strip().lower() == "asterisk":
+        return _asterisk_problems(settings)
+    return _plivo_problems(settings)
+
+
 def configuration_problems(settings: Settings) -> list[str]:
     problems: list[str] = []
 
@@ -135,24 +189,7 @@ def configuration_problems(settings: Settings) -> list[str]:
             + ", ".join(plain_http)
         )
 
-    telephony_on = settings.plivo_auth_token.strip() not in _UNSET
-    if telephony_on:
-        if not settings.plivo_validate_signatures:
-            problems.append("PLIVO_VALIDATE_SIGNATURES must be true when telephony is enabled.")
-        if not settings.telephony_stream_auth_required:
-            problems.append(
-                "TELEPHONY_STREAM_AUTH_REQUIRED must be true when telephony is enabled."
-            )
-        if not settings.plivo_stream_base_url.strip().startswith("wss://"):
-            problems.append("PLIVO_STREAM_BASE_URL must be a wss:// URL.")
-        if not settings.plivo_public_base_url.strip().startswith("https://"):
-            problems.append(
-                "PLIVO_PUBLIC_BASE_URL must be the https:// address Plivo's webhooks reach."
-            )
-        if not settings.plivo_icr_dial_targets.strip():
-            problems.append(
-                "PLIVO_ICR_DIAL_TARGETS is empty: incoming calls would not be connected to an ICR."
-            )
+    problems.extend(_telephony_problems(settings))
 
     if settings.crm_provider.strip().lower() == "json_file":
         crm_path = settings.crm_json_path.strip()

@@ -54,6 +54,40 @@ class FakeFactory:
         return processor
 
 
+def test_a_skipped_chunk_is_followed_by_the_next_one():
+    factory = FakeFactory()
+    service = LiveChunkProcessingService(factory)
+    service.process_chunk("call-1", make_chunk(0, 0.0, 1.0))
+
+    service.skip_chunk("call-1", make_chunk(1, 1.0, 2.0))
+    service.skip_chunk("call-1", make_chunk(2, 2.0, 3.0))
+    service.process_chunk("call-1", make_chunk(3, 3.0, 4.0))
+
+    assert [start for _, _, start in factory.processors["call-1"].calls] == [0.0, 3.0]
+
+
+def test_a_call_can_start_on_hold():
+    factory = FakeFactory()
+    service = LiveChunkProcessingService(factory)
+
+    service.skip_chunk("call-1", make_chunk(0, 0.0, 1.0))
+    service.process_chunk("call-1", make_chunk(1, 1.0, 2.0))
+
+    assert len(factory.processors["call-1"].calls) == 1
+
+
+def test_skipping_after_a_restarted_stream_keeps_the_numbering():
+    factory = FakeFactory()
+    service = LiveChunkProcessingService(factory)
+    service.process_chunk("call-1", make_chunk(0, 0.0, 1.0))
+    service.stream_started("call-1")
+
+    service.skip_chunk("call-1", make_chunk(0, 0.0, 1.0))
+    service.process_chunk("call-1", make_chunk(1, 1.0, 2.0))
+
+    assert [start for _, _, start in factory.processors["call-1"].calls] == [0.0, 2.0]
+
+
 def make_chunk(
     sequence: int = 0,
     start: float = 0.0,

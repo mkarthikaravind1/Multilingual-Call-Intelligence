@@ -15,6 +15,7 @@ from app.api.dependencies import (
     get_category_names,
     get_live_calls,
     get_optional_call_customer_service,
+    get_phone_calls,
     get_workflow_service,
 )
 from app.api.v1.mappers import (
@@ -60,6 +61,7 @@ from app.services.call_listing import CallListFilters, CallListingQuery
 from app.services.call_service import CallService
 from app.services.call_workflow_service import CallWorkflowService
 from app.services.live_calls import LiveCallFilters, LiveCallsBoard
+from app.services.phone_call_service import PhoneCallService
 from app.api.security_dependencies import (
     CALL_LIST_READERS,
     STAFF_ROLES,
@@ -363,9 +365,12 @@ def complete_call(
     call_id: str,
     payload: CompleteCallRequest,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
+    phone_calls: PhoneCallService | None = Depends(get_phone_calls),
     _: User = Depends(get_current_user),
 ) -> CallResponse:
     end_time = time.time() if payload.end_time is None else payload.end_time
+    if phone_calls is not None:
+        phone_calls.hang_up(call_id)
     completion = workflow_service.complete_call(call_id, end_time)
     return to_call_response(completion.conversation)
 
@@ -374,15 +379,19 @@ def hold_call(
     call_id: str,
     payload: HoldRequest | None = None,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
+    phone_calls: PhoneCallService | None = Depends(get_phone_calls),
     _: User = Depends(get_current_user),
 ) -> CallResponse:
     """The executive puts the customer on hold. Until the call is resumed
     its audio is not transcribed or analysed. Repeating it changes nothing."""
     at = time.time() if payload is None or payload.at is None else payload.at
     try:
-        return to_call_response(workflow_service.hold_call(call_id, at))
+        conversation = workflow_service.hold_call(call_id, at)
     except ConversationAlreadyCompletedError:
         raise HTTPException(status_code=409, detail="The call has already ended.") from None
+    if phone_calls is not None:
+        phone_calls.set_hold(call_id, True)
+    return to_call_response(conversation)
 
 
 @router.post("/{call_id}/resume", response_model=CallResponse)
@@ -390,11 +399,15 @@ def resume_call(
     call_id: str,
     payload: HoldRequest | None = None,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
+    phone_calls: PhoneCallService | None = Depends(get_phone_calls),
     _: User = Depends(get_current_user),
 ) -> CallResponse:
     """The executive takes the customer off hold."""
     at = time.time() if payload is None or payload.at is None else payload.at
-    return to_call_response(workflow_service.resume_call(call_id, at))
+    conversation = workflow_service.resume_call(call_id, at)
+    if phone_calls is not None:
+        phone_calls.set_hold(call_id, False)
+    return to_call_response(conversation)
 
 
 @router.get("/{call_id}/question-outcomes", response_model=list[QuestionOutcomeResponse])
