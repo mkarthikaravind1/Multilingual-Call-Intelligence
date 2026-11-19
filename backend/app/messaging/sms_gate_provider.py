@@ -21,6 +21,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 import httpx
 
 from app.domain.customer_contact import CustomerContact, MessagingChannel
+from app.messaging.dlt_templates import FittedSms
 from app.services.customer_summary_delivery_service import CustomerSummaryDeliveryProvider
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,7 @@ class SmsGateDeliveryProvider(CustomerSummaryDeliveryProvider):
         message: str,
         channel: MessagingChannel,
         delivery_key: str,
+        template: FittedSms | None = None,
     ) -> str:
         # The same id whenever this delivery is attempted, so an attempt
         # repeated later (after a crash, or by another instance) is the

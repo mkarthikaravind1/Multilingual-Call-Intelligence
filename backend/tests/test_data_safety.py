@@ -326,6 +326,75 @@ def test_the_storage_comes_from_the_settings(tmp_path):
         build(archive_storage_provider="azure")
 
 
+def _build_s3(**settings):
+    return build_object_storage(
+        Settings(_env_file=None, archive_storage_provider="s3", **settings)  # type: ignore[call-arg]
+    )
+
+
+def test_an_instance_role_reaches_the_bucket_without_a_stored_key(monkeypatch):
+    import boto3
+
+    calls = []
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: calls.append(kwargs) or object())
+
+    bucket = _build_s3(
+        archive_s3_auth="instance-role", archive_s3_bucket="calls", archive_s3_region="ap-south-1"
+    )
+
+    assert bucket.describe() == "S3 bucket calls"
+    assert calls[0]["region_name"] == "ap-south-1"
+    assert "aws_access_key_id" not in calls[0]
+    assert "aws_secret_access_key" not in calls[0]
+
+
+def test_a_stored_key_is_still_passed_by_default(monkeypatch):
+    import boto3
+
+    calls = []
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: calls.append(kwargs) or object())
+
+    _build_s3(archive_s3_bucket="calls", archive_s3_access_key_id="id", archive_s3_secret_access_key="secret")
+
+    assert calls[0]["aws_access_key_id"] == "id"
+    assert calls[0]["aws_secret_access_key"] == "secret"
+
+
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        ({"archive_s3_bucket": "calls"}, "ARCHIVE_S3_REGION must be set for S3 storage with ARCHIVE_S3_AUTH=instance-role."),
+        (
+            {"archive_s3_bucket": "calls", "archive_s3_region": "ap-south-1", "archive_s3_access_key_id": "id"},
+            "ARCHIVE_S3_ACCESS_KEY_ID and ARCHIVE_S3_SECRET_ACCESS_KEY must be empty",
+        ),
+    ],
+)
+def test_an_instance_role_refuses_unclear_settings(settings, message):
+    with pytest.raises(StorageNotConfiguredError, match=message):
+        _build_s3(archive_s3_auth="instance-role", **settings)
+
+
+def test_an_unknown_s3_auth_is_refused():
+    with pytest.raises(StorageNotConfiguredError, match="ARCHIVE_S3_AUTH must be keys or instance-role"):
+        _build_s3(archive_s3_auth="magic", archive_s3_bucket="calls")
+
+
+def test_missing_role_credentials_say_what_to_check():
+    class NoCredentialsError(Exception):
+        pass
+
+    class _Client:
+        def put_object(self, **kwargs):
+            raise NoCredentialsError("Unable to locate credentials")
+
+    with_hint = S3Storage(_Client(), "calls", no_credentials_hint="Attach a role.")
+    with pytest.raises(StorageError, match="Unable to locate credentials. Attach a role."):
+        with_hint.put("a.txt", b"x")
+    with pytest.raises(StorageError, match="Unable to locate credentials$"):
+        S3Storage(_Client(), "calls").put("a.txt", b"x")
+
+
 # ---- Copies off the server ----
 
 
@@ -972,6 +1041,22 @@ def test_asked_for_without_a_key_nothing_is_copied_and_it_says_so(tmp_path, capl
             "ARCHIVE_S3_ACCESS_KEY_ID must be set for S3 storage.",
         ),
         (
+            {"archive_storage_provider": "s3", "archive_encryption_key": generate_key(),
+             "archive_s3_auth": "instance-role", "archive_s3_bucket": "calls"},
+            "ARCHIVE_S3_REGION must be set for S3 storage with ARCHIVE_S3_AUTH=instance-role.",
+        ),
+        (
+            {"archive_storage_provider": "s3", "archive_encryption_key": generate_key(),
+             "archive_s3_auth": "instance-role", "archive_s3_bucket": "calls",
+             "archive_s3_region": "ap-south-1", "archive_s3_secret_access_key": "secret"},
+            "ARCHIVE_S3_SECRET_ACCESS_KEY must be empty with ARCHIVE_S3_AUTH=instance-role.",
+        ),
+        (
+            {"archive_storage_provider": "s3", "archive_encryption_key": generate_key(),
+             "archive_s3_auth": "magic"},
+            "ARCHIVE_S3_AUTH must be keys or instance-role.",
+        ),
+        (
             {"archive_storage_provider": "local", "archive_encryption_key": generate_key(),
              "backup_enabled": True, "backup_retention_days": 0},
             "BACKUP_RETENTION_DAYS must be more than 0.",
@@ -991,6 +1076,22 @@ def test_production_accepts_copies_that_are_filled_in():
             archive_s3_bucket="calls",
             archive_s3_access_key_id="id",
             archive_s3_secret_access_key="secret",
+            backup_enabled=True,
+        )
+    )
+
+    assert not [p for p in problems if "ARCHIVE" in p or "BACKUP" in p]
+
+
+def test_production_accepts_an_instance_role_without_a_key():
+    problems = configuration_problems(
+        Settings(  # type: ignore[call-arg]
+            _env_file=None,
+            archive_storage_provider="s3",
+            archive_s3_auth="instance-role",
+            archive_encryption_key=generate_key(),
+            archive_s3_bucket="calls",
+            archive_s3_region="ap-south-1",
             backup_enabled=True,
         )
     )

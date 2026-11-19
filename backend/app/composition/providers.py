@@ -28,7 +28,6 @@ from app.ai.speaker.provider import (
 )
 from app.ai.speaker.scripted_diarization_provider import ScriptedDiarizationProvider
 from app.ai.speaker.static_role_provider import StaticRoleIdentificationProvider
-from app.ai.speaker.pyannote_provider import PyannoteDiarizationProvider
 from app.ai.summary.llm_provider import LLMPostCallSummaryProvider
 from app.ai.summary.provider import SummaryGenerationProvider
 from app.ai.summary.rule_based_provider import RuleBasedSummaryProvider
@@ -46,6 +45,7 @@ from app.services.telephony_call_mapping_repository import (
 from app.services.redis_telephony_call_mapping_repository import (
     RedisTelephonyCallMappingRepository,
 )
+from app.telephony.asterisk.provider import AsteriskTelephonyProvider
 from app.telephony.plivo.provider import PlivoTelephonyProvider
 from app.telephony.provider import TelephonyProvider
 from app.ai.escalation.llm_provider import HybridEscalationProvider, LLMEscalationProvider
@@ -244,6 +244,10 @@ def _build_scripted_diarization(
 def _build_pyannote_diarization(
     segments: Sequence[DiarizedSegment], settings: Settings
 ) -> DiarizationProvider:
+    # Imported here: numpy and the pyannote stack are only installed with
+    # requirements-diarization.txt (INSTALL_DIARIZATION=true).
+    from app.ai.speaker.pyannote_provider import PyannoteDiarizationProvider
+
     return PyannoteDiarizationProvider(
         model=settings.pyannote_model,
         token=settings.huggingface_token or None,
@@ -379,8 +383,13 @@ def _build_plivo_telephony_provider(settings: Settings) -> TelephonyProvider:
     return PlivoTelephonyProvider(settings)
 
 
+def _build_asterisk_telephony_provider(settings: Settings) -> TelephonyProvider:
+    return AsteriskTelephonyProvider(settings)
+
+
 _TELEPHONY_PROVIDER_BUILDERS: dict[str, Callable[[Settings], TelephonyProvider]] = {
     "plivo": _build_plivo_telephony_provider,
+    "asterisk": _build_asterisk_telephony_provider,
 }
 
 

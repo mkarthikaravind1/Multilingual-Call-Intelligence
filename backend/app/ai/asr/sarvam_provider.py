@@ -4,7 +4,13 @@ import httpx
 from app.ai.asr.provider import ASRProvider, ASRResult
 from app.core.config import Settings, get_settings
 from app.core.constants import SUPPORTED_LANGUAGES
-from app.ai.asr.provider import ASRProvider, ASRResult, NoSpeechDetected, TimedText
+from app.ai.asr.provider import (
+    ASRProvider,
+    ASRResult,
+    NoSpeechDetected,
+    TimedText,
+    UnsupportedLanguageHeard,
+)
 import re
 
 _ENDPOINT_PATH = "/speech-to-text"
@@ -17,6 +23,10 @@ class SarvamASRError(Exception):
 
 class SarvamNoSpeechError(SarvamASRError, NoSpeechDetected):
     """Sarvam heard no speech in the audio."""
+
+
+class SarvamUnsupportedLanguageError(SarvamASRError, UnsupportedLanguageHeard):
+    """Sarvam took the speech for a language this product does not handle."""
 
 class SarvamASRProvider(ASRProvider):
     supports_language_hint = True
@@ -105,15 +115,17 @@ class SarvamASRProvider(ASRProvider):
 
 
 def _map_language(code: Any, language_hint: str | None = None) -> str:
-    if not isinstance(code, str) or not code.strip():
-        # Sarvam may leave it out when it was told the language.
-        if language_hint is not None:
-            return language_hint
+    language = code.strip().split("-")[0].lower() if isinstance(code, str) else ""
+    if language in SUPPORTED_LANGUAGES:
+        return language
+    # Told the language, Sarvam may leave it out or still name another one.
+    if language_hint is not None:
+        return language_hint
+    if not language:
         raise SarvamASRError("Sarvam response has no language_code.")
-    language = code.strip().split("-")[0].lower()
-    if language not in SUPPORTED_LANGUAGES:
-        raise SarvamASRError(f"Sarvam returned unsupported language {code[:20]!r}.")
-    return language
+    raise SarvamUnsupportedLanguageError(
+        f"Sarvam returned unsupported language {code[:20]!r}."
+    )
 
 
 def _extract_time_range(timestamps: Any) -> tuple[float, float]:

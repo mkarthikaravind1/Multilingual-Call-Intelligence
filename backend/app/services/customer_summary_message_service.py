@@ -7,6 +7,7 @@ from uuid import uuid4
 from app.ai.summary.llm_provider import SAFE_CUSTOMER_MESSAGE
 from app.domain.customer_contact import CustomerContact, MessagingChannel
 from app.domain.post_call_summary import PostCallSummary
+from app.messaging.dlt_templates import DltSmsTemplates, FittedSms
 from app.messaging.sms_length import sms_parts
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,9 @@ class CustomerSummaryMessage:
     channel: MessagingChannel
     content: str
     created_at: float
+    # The DLT template and its slot values, when SMS must use approved
+    # templates (content is then that template filled in).
+    template: FittedSms | None = None
 
     def __post_init__(self) -> None:
         if not self.message_id.strip():
@@ -50,8 +54,10 @@ class CustomerSummaryMessageService:
         self,
         default_channel: MessagingChannel = MessagingChannel.SMS,
         sms_max_parts: int = 3,
+        sms_templates: DltSmsTemplates | None = None,
     ):
         self._default_channel = default_channel
+        self._sms_templates = sms_templates
         # The longest SMS sent, in parts (a part is 153 Latin or 67 Tamil
         # characters): the summary text comes from an LLM, and each part
         # is a separate SMS from the gateway's SIM. 0 = no limit.
@@ -85,7 +91,16 @@ class CustomerSummaryMessageService:
                 f"{selected_channel.value} summaries."
             )
 
-        content = self._format_message(summary, contact, selected_channel)
+        template = (
+            self._sms_templates.fit(summary)
+            if self._sms_templates is not None and selected_channel is MessagingChannel.SMS
+            else None
+        )
+        content = (
+            template.text
+            if template is not None
+            else self._format_message(summary, contact, selected_channel)
+        )
         return CustomerSummaryMessage(
             message_id=f"msg-{uuid4()}",
             customer_id=contact.customer_id,
@@ -93,6 +108,7 @@ class CustomerSummaryMessageService:
             channel=selected_channel,
             content=content,
             created_at=__import__("time").time(),
+            template=template,
         )
 
     def _format_message(

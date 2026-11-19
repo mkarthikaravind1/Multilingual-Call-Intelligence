@@ -56,6 +56,7 @@ from app.services.in_memory_conversation_coverage_repository import (
 )
 from app.services.in_memory_conversation_repository import InMemoryConversationRepository
 from app.services.live_analysis_store import LiveAnalysisStore
+from app.services.live_chunk_processing_service import LiveChunkProcessingService
 from app.services.live_state_store import InMemoryLiveStateStore
 from app.services.next_question_service import NextQuestionService
 from app.services.post_call_summary_service import PostCallSummaryService
@@ -197,12 +198,16 @@ class _Recording:
 
     def __init__(self, indicators=None, on_chunk=None) -> None:
         self.chunks = []
+        self.skipped = []
         self._on_chunk = on_chunk
 
     def process_chunk(self, call_id, chunk):
         self.chunks.append(chunk)
         if self._on_chunk is not None:
             self._on_chunk()
+
+    def skip_chunk(self, call_id, chunk):
+        self.skipped.append(chunk.sequence)
 
 
 def _chunk(has_speech: bool = True) -> BufferedAudioChunk:
@@ -238,6 +243,35 @@ def test_audio_that_arrives_on_hold_is_not_transcribed_or_counted_as_poor_audio(
     call_service.resume_call(CALL_ID, 40.0)
     send()
     assert len(pipeline.chunks) == 2
+
+
+def test_the_conversation_is_still_transcribed_after_a_hold():
+    call_service, _, alerts, indicators = _stream_parts()
+    heard = []
+
+    class Processor:
+        def process_audio(self, call_id, audio, start_offset=0.0, **_):
+            heard.append(start_offset)
+
+    pipeline = LiveChunkProcessingService(lambda _call_id: Processor())
+
+    def send(sequence: int, start: float) -> None:
+        chunk = BufferedAudioChunk(audio=b"wav", start_time=start, end_time=start + 4.0)
+        asyncio.run(
+            _process_chunk(
+                CALL_ID, chunk, sequence, call_service, pipeline, False, "inbound", alerts, indicators
+            )
+        )
+
+    send(0, 0.0)
+    call_service.hold_call(CALL_ID, 4.0)
+    send(1, 4.0)
+    send(2, 8.0)
+    call_service.resume_call(CALL_ID, 12.0)
+    send(3, 12.0)
+    send(4, 16.0)
+
+    assert heard == [0.0, 12.0, 16.0]
 
 
 def test_the_ai_is_transcribing_while_a_chunk_with_speech_is_worked_on():

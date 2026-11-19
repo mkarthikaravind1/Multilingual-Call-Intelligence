@@ -7,7 +7,13 @@ from dataclasses import replace
 from typing import Protocol
 from uuid import uuid4
 
-from app.ai.asr.provider import ASRProvider, ASRResult, NoSpeechDetected, TimedText
+from app.ai.asr.provider import (
+    ASRProvider,
+    ASRResult,
+    NoSpeechDetected,
+    TimedText,
+    transcribe_in_supported_language,
+)
 from app.ai.language.provider import (
     LanguageIdentificationProvider,
     LanguageIdentificationResult,
@@ -210,8 +216,9 @@ class AudioProcessingPipeline:
     def _transcribe_live(self, audio: bytes, track: str | None) -> ASRResult:
         lock = self._language_lock
         hint = None if lock is None else lock.hint(track)
+        fallback = None if lock is None else lock.likely_language(track)
         try:
-            return self._transcribe(audio, hint)
+            return self._transcribe(audio, hint, fallback)
         except NoSpeechDetected:
             if lock is not None:
                 lock.observe_no_speech(track)
@@ -367,12 +374,16 @@ class AudioProcessingPipeline:
                 f"Provider results do not form a valid utterance: {exc}"
             ) from exc
 
-    def _transcribe(self, audio: bytes, language_hint: str | None = None) -> ASRResult:
+    def _transcribe(
+        self,
+        audio: bytes,
+        language_hint: str | None = None,
+        fallback_language: str | None = None,
+    ) -> ASRResult:
         with _measured("asr"):
-            if language_hint is None:
-                result = self._asr_provider.transcribe(audio)
-            else:
-                result = self._asr_provider.transcribe(audio, language_hint=language_hint)
+            result = transcribe_in_supported_language(
+                self._asr_provider, audio, language_hint, fallback_language
+            )
         if not isinstance(result, ASRResult):
             raise AudioPipelineError("ASR provider returned an invalid result.")
         if not isinstance(result.transcript, str) or not result.transcript.strip():

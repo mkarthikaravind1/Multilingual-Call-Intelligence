@@ -9,3 +9,4 @@
 #   backend/requirements-diarization.txt  pyannote/torch, only for DIARIZATION_PROVIDER=pyannote
 -r backend/requirements-dev.txt
 -r backend/requirements-diarization.txt
+pyyaml>=6.0

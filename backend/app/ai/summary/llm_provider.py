@@ -31,6 +31,11 @@ def _parse_status(value: object) -> ComplaintCoverageStatus | None:
     return None
 
 
+def _short_field(value: object) -> str:
+    # Optional: a model that leaves these out still gives a usable summary.
+    return value.strip() if isinstance(value, str) else ""
+
+
 def _as_str_list(value: object) -> list[str] | None:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         return None
@@ -110,6 +115,12 @@ class LLMPostCallSummaryProvider(SummaryGenerationProvider):
             "(bookings, call-backs, rechecks). Never describe the customer, their mood, "
             "threats or demands, or staff behaviour; never include internal notes or "
             'the words "the customer".\n'
+            '- "sms_concern": string, in English, at most 30 characters: the '
+            "customer's main concern as a short phrase (e.g. \"Late refund for order\"). "
+            "Empty string if there was none.\n"
+            '- "sms_next_step": string, in English, at most 30 characters: what '
+            'happens next as a short phrase (e.g. "Refund in 3 working days"). '
+            "Empty string if nothing was agreed.\n"
         )
 
     def _parse_json(self, text: str, call_id: str) -> dict | None:
@@ -227,6 +238,8 @@ class LLMPostCallSummaryProvider(SummaryGenerationProvider):
                 follow_up_required=payload["follow_up_required"],
                 customer_summary=_customer_message(payload["customer_summary"], request.call_id),
                 service_estimate=request.service_estimate,
+                sms_concern=_short_field(payload.get("sms_concern")),
+                sms_next_step=_short_field(payload.get("sms_next_step")),
             )
         except (TypeError, ValueError):
             logger.exception(

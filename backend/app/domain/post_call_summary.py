@@ -58,6 +58,10 @@ class PostCallSummary:
     customer_summary: str
     # Optional: not every call yields a cost/service estimate.
     service_estimate: CallServiceEstimate | None = None
+    # Short English phrases (about 30 characters) for a DLT-approved SMS
+    # template, where only short slots may change. Empty: not given.
+    sms_concern: str = ""
+    sms_next_step: str = ""
 
     def __post_init__(self) -> None:
         if not self.call_id.strip():

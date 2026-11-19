@@ -90,9 +90,8 @@ class SarvamLanguageProvider(LanguageIdentificationProvider):
 
         language = code.strip().split("-")[0].lower()
         if language not in SUPPORTED_LANGUAGES:
-            raise SarvamLanguageResponseError(
-                f"Sarvam returned unsupported language {code[:20]!r}."
-            )
+            # Nothing usable to report: the caller keeps the ASR's language.
+            return LanguageIdentificationResult(languages=[])
 
         return LanguageIdentificationResult(
             languages=[LanguageSpan(language=language, confidence=None)]

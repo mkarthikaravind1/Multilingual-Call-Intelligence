@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     # Empty for Amazon S3; the service's address for the others.
     archive_s3_endpoint_url: str = ""
     archive_s3_region: str = ""
+    # How the bucket is reached. "keys": the access key below.
+    # "instance-role": the IAM role of the EC2 server the app runs on (the
+    # key settings stay empty; ARCHIVE_S3_REGION is required).
+    archive_s3_auth: str = "keys"
     archive_s3_access_key_id: str = ""
     archive_s3_secret_access_key: str = ""
     # A folder inside the bucket, when it is shared with something else.
@@ -225,6 +229,22 @@ class Settings(BaseSettings):
     plivo_icr_dial_targets: str = ""
     plivo_icr_caller_id: str = ""
     plivo_icr_dial_timeout_seconds: int = 30
+    # TELEPHONY_PROVIDER=asterisk: calls reach the backend through the bridge
+    # service (telephony-bridge/), which signs its requests with this secret.
+    # The PLIVO_STREAM_* speech settings above apply to its audio as well.
+    asterisk_bridge_secret: str = "not_configured"
+    # The addresses the bridge reaches the backend on.
+    asterisk_public_base_url: str = ""
+    asterisk_stream_base_url: str = "not_configured"
+    # Where the backend reaches the bridge, to place calls from the app and
+    # to hang up and hold them. Empty: the app cannot act on phone calls.
+    asterisk_bridge_control_url: str = ""
+    # Who a call is connected to when no location's executives are known:
+    # comma-separated phone numbers (E.164) and/or SIP addresses
+    # (sip:1002@pbx.example.com), rung together.
+    asterisk_icr_dial_targets: str = ""
+    asterisk_icr_caller_id: str = ""
+    asterisk_icr_dial_timeout_seconds: int = 30
     call_mapping_store_provider: str = "in_memory"
     call_mapping_key_prefix: str = "telephony_call_mapping"
     # CRM boundary: "none" (no CRM connected) or "json_file" (crm_json_path).
@@ -259,6 +279,19 @@ class Settings(BaseSettings):
     sms_gate_password: str = ""
     sms_gate_sim_number: int | None = None
     sms_gate_ttl_seconds: int = 86400
+    # MSG91 (customer_summary_delivery_provider=msg91): DLT-registered SMS.
+    # Only approved templates are sent (app/messaging/dlt_templates.py);
+    # each MSG91 template id below is linked to its DLT template id, the
+    # entity id and the sender id (customer_summary_sms_sender_id) in the
+    # MSG91 panel.
+    msg91_auth_key: str = ""
+    msg91_flow_url: str = "https://control.msg91.com/api/v5/flow"
+    msg91_dlt_entity_id: str = ""
+    msg91_template_id_full: str = ""
+    msg91_template_id_concern: str = ""
+    msg91_template_id_general: str = ""
+    # The company name written into the approved template wording.
+    sms_brand_name: str = ""
 
     # --- Production readiness ---
     # Comma-separated browser origins allowed to call the API.
