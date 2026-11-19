@@ -255,6 +255,7 @@ steps; these are the settings.
 | `ARCHIVE_STORAGE_PROVIDER` | `s3` | Any S3-compatible bucket. `local` (a folder) to try it first. |
 | `ARCHIVE_S3_BUCKET`, `ARCHIVE_S3_ACCESS_KEY_ID`, `ARCHIVE_S3_SECRET_ACCESS_KEY` | From the storage account | A key that can read, write and delete in that bucket only. |
 | `ARCHIVE_S3_ENDPOINT_URL`, `ARCHIVE_S3_REGION` | From the storage account | Endpoint empty for Amazon S3. |
+| `ARCHIVE_S3_AUTH` | `keys`, or `instance-role` on AWS EC2 | `instance-role`: no key is stored; the server's IAM role must allow that bucket only, both key settings stay empty, the region is required, and the instance metadata hop limit must be 2 (the app runs in Docker). |
 | `ARCHIVE_ENCRYPTION_KEY` | A new key | Made like the recording key. Transcripts and backups are encrypted with it. |
 | `BACKUP_ENABLED` | `true` | A daily encrypted database backup into the same bucket, kept `BACKUP_RETENTION_DAYS` (14). |
 | `REPLICATION_PASSWORD` | A long random value | Only with `deploy/docker-compose.replica.yml`. |

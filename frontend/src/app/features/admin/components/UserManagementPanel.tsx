@@ -411,7 +411,7 @@ export function UserManagementPanel({
             maxLength={200}
             placeholder={
               takesCalls
-                ? `${DIAL_TARGET_HINT}, e.g. +91 98000 00001 or sip:name@phone.plivo.com`
+                ? `${DIAL_TARGET_HINT}, e.g. +91 98000 00001 or sip:1002@pbx.example.com`
                 : NO_CALLS_HINT
             }
             value={takesCalls ? dialTarget : ''}

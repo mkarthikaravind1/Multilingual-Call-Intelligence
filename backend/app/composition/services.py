@@ -68,6 +68,8 @@ from app.services.customer_summary_delivery_service import (
     CustomerSummaryDeliveryService,
 )
 from app.services.customer_summary_message_service import CustomerSummaryMessageService
+from app.messaging.dlt_templates import DltSmsTemplates, DltTemplate
+from app.messaging.msg91_provider import Msg91DeliveryProvider
 from app.messaging.sms_gate_provider import SmsGateDeliveryProvider
 from app.services.customer_summary_repository import CustomerSummaryDeliveryRepository
 from app.services.post_call_summary_repository import PostCallSummaryRepository
@@ -144,9 +146,22 @@ def create_customer_summary_delivery_provider(
             sim_number=settings.sms_gate_sim_number,
             ttl_seconds=settings.sms_gate_ttl_seconds,
         )
+    if provider_name == "msg91":
+        return Msg91DeliveryProvider(
+            auth_key=settings.msg91_auth_key,
+            template_ids={
+                DltTemplate.FULL: settings.msg91_template_id_full,
+                DltTemplate.CONCERN: settings.msg91_template_id_concern,
+                DltTemplate.GENERAL: settings.msg91_template_id_general,
+            },
+            url=settings.msg91_flow_url,
+            timeout_seconds=settings.customer_summary_sms_timeout_seconds,
+            retry_attempts=settings.customer_summary_sms_retry_attempts,
+        )
     raise ValueError(
         f"Unsupported customer summary delivery provider: {provider_name!r}. "
-        "Configure customer_summary_delivery_provider to one of: disabled, noop, sms_gate."
+        "Configure customer_summary_delivery_provider to one of: "
+        "disabled, noop, sms_gate, msg91."
     )
 
 
@@ -162,6 +177,12 @@ def build_customer_summary_delivery_service(
         message_service=CustomerSummaryMessageService(
             default_channel=MessagingChannel(settings.customer_summary_default_channel),
             sms_max_parts=settings.customer_summary_sms_max_parts,
+            # MSG91 sends only DLT-approved templates, never free text.
+            sms_templates=(
+                DltSmsTemplates(settings.sms_brand_name, settings.customer_summary_sms_max_parts)
+                if isinstance(provider, Msg91DeliveryProvider)
+                else None
+            ),
         ),
         repository=repository,
         require_consent=settings.customer_summary_consent_required,

@@ -163,11 +163,10 @@ def test_non_json_response_raises_response_error(content):
 
 
 @pytest.mark.parametrize("code", ["hi-IN", "bn-IN", "xx-IN", "fr"])
-def test_unsupported_languages_raise_response_error(code):
+def test_unsupported_languages_report_no_language(code):
     provider = _provider(_respond_with(_payload(language_code=code)))
 
-    with pytest.raises(SarvamLanguageResponseError, match="unsupported"):
-        provider.identify(TEXT)
+    assert provider.identify(TEXT).languages == []
 
 
 @pytest.mark.parametrize("status", [400, 403, 422, 429, 500, 503])

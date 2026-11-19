@@ -157,6 +157,24 @@ class TelephonyCallService:
         mapping = self._mapping_repository.get_by_provider_call_id(provider_call_id)
         return mapping.call_id if mapping is not None else None
 
+    def is_phone_call(self, call_id: str) -> bool:
+        """Whether a telephony provider started this call (not a manual one
+        or a test recording). False when that cannot be told right now."""
+        try:
+            return self._mapping_repository.has_call(call_id)
+        except Exception:
+            logger.exception("Could not tell whether call %r is a phone call", call_id)
+            return False
+
+    def mapping_for_call(self, call_id: str) -> TelephonyCallMapping | None:
+        """How the telephony provider knows this call; None for other calls,
+        or when that cannot be told right now."""
+        try:
+            return self._mapping_repository.get_by_call_id(call_id)
+        except Exception:
+            logger.exception("Could not look up the phone call behind call %r", call_id)
+            return None
+
     # --- Media stream coordination ---
 
     def stream_opened(self, call_id: str) -> None:

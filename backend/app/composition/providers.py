@@ -45,6 +45,7 @@ from app.services.telephony_call_mapping_repository import (
 from app.services.redis_telephony_call_mapping_repository import (
     RedisTelephonyCallMappingRepository,
 )
+from app.telephony.asterisk.provider import AsteriskTelephonyProvider
 from app.telephony.plivo.provider import PlivoTelephonyProvider
 from app.telephony.provider import TelephonyProvider
 from app.ai.escalation.llm_provider import HybridEscalationProvider, LLMEscalationProvider
@@ -382,8 +383,13 @@ def _build_plivo_telephony_provider(settings: Settings) -> TelephonyProvider:
     return PlivoTelephonyProvider(settings)
 
 
+def _build_asterisk_telephony_provider(settings: Settings) -> TelephonyProvider:
+    return AsteriskTelephonyProvider(settings)
+
+
 _TELEPHONY_PROVIDER_BUILDERS: dict[str, Callable[[Settings], TelephonyProvider]] = {
     "plivo": _build_plivo_telephony_provider,
+    "asterisk": _build_asterisk_telephony_provider,
 }
 
 

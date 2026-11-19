@@ -53,7 +53,10 @@ from app.services.in_memory_conversation_repository import (
 from app.services.telephony_call_mapping_repository import (
     InMemoryTelephonyCallMappingRepository,
 )
+from app.services.phone_call_service import PhoneCallService
 from app.services.telephony_call_service import TelephonyCallService
+from app.telephony.asterisk.control import BridgeCallControl
+from app.telephony.provider import TelephonyProvider
 from app.composition.learning import build_learning_management_service
 from app.services.learning_management_service import LearningManagementService
 from app.services.pattern_discovery_service import PatternRules
@@ -587,6 +590,9 @@ def build_api_services(
         user_repository=user_repository,
         telephony_provider=telephony_provider,
         telephony_call_service=telephony_call_service,
+        phone_calls=_build_phone_calls(
+            settings, telephony_provider, telephony_call_service, call_service
+        ),
         live_chunk_processing_service=live_chunk_processing_service,
         customer_summary_delivery_service=customer_summary_delivery_service,
         asr_provider=asr_provider,
@@ -804,6 +810,25 @@ def _build_recording_archive(
         return None
 
 
+def _build_phone_calls(
+    settings: Settings,
+    telephony_provider: TelephonyProvider | None,
+    telephony_call_service: TelephonyCallService,
+    call_service: CallService,
+) -> PhoneCallService | None:
+    """Only with Asterisk's bridge can the app act on real phone calls."""
+    control_url = settings.asterisk_bridge_control_url.strip()
+    if telephony_provider is None or telephony_provider.name != "asterisk" or not control_url:
+        return None
+    return PhoneCallService(
+        BridgeCallControl(control_url, settings.asterisk_bridge_secret.strip()),
+        telephony_call_service,
+        call_service,
+        default_country_code=settings.phone_default_country_code,
+        dial_timeout_seconds=settings.asterisk_icr_dial_timeout_seconds,
+    )
+
+
 def _build_telephony_call_service(
     settings: Settings,
     call_service: CallService,
@@ -851,7 +876,7 @@ def _build_background_jobs(
         telephony_call_service.stream_is_open,
         workflow_service.complete_call,
         idle_seconds=settings.stale_call_idle_seconds,
-        call_id_prefixes=(f"{settings.telephony_provider.strip().lower()}-",),
+        is_phone_call=telephony_call_service.is_phone_call,
     )
     retries_summaries = (
         settings.customer_summary_enabled and customer_summary_delivery_service is not None

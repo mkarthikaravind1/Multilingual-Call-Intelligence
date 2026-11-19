@@ -17,6 +17,48 @@ class UnsafeConfigurationError(RuntimeError):
     pass
 
 
+def _s3_problems(settings: Settings) -> list[str]:
+    """An S3 bucket that could not be reached the way ARCHIVE_S3_AUTH says."""
+    from app.services.object_storage import S3_AUTH_INSTANCE_ROLE, S3_AUTH_MODES, s3_auth_mode
+
+    mode = s3_auth_mode(settings)
+    if mode not in S3_AUTH_MODES:
+        return ["ARCHIVE_S3_AUTH must be keys or instance-role."]
+
+    def unset(value: str) -> bool:
+        return not value.strip() or value.startswith(PLACEHOLDER_PREFIX)
+
+    if mode == S3_AUTH_INSTANCE_ROLE:
+        problems = [
+            f"{name} must be set for S3 storage with ARCHIVE_S3_AUTH=instance-role."
+            for name, value in (
+                ("ARCHIVE_S3_BUCKET", settings.archive_s3_bucket),
+                ("ARCHIVE_S3_REGION", settings.archive_s3_region),
+            )
+            if unset(value)
+        ]
+        # A key left in place would win over the role in some tools and not
+        # others; with a role there must be no key at all.
+        problems += [
+            f"{name} must be empty with ARCHIVE_S3_AUTH=instance-role."
+            for name, value in (
+                ("ARCHIVE_S3_ACCESS_KEY_ID", settings.archive_s3_access_key_id),
+                ("ARCHIVE_S3_SECRET_ACCESS_KEY", settings.archive_s3_secret_access_key),
+            )
+            if value.strip()
+        ]
+        return problems
+    return [
+        f"{name} must be set for S3 storage."
+        for name, value in (
+            ("ARCHIVE_S3_BUCKET", settings.archive_s3_bucket),
+            ("ARCHIVE_S3_ACCESS_KEY_ID", settings.archive_s3_access_key_id),
+            ("ARCHIVE_S3_SECRET_ACCESS_KEY", settings.archive_s3_secret_access_key),
+        )
+        if unset(value)
+    ]
+
+
 def _data_safety_problems(settings: Settings) -> list[str]:
     """Copies off the server and backups that are asked for but could not
     run, or would send something unencrypted."""
@@ -41,16 +83,87 @@ def _data_safety_problems(settings: Settings) -> list[str]:
     if provider == "local" and not settings.archive_storage_local_dir.strip():
         problems.append("ARCHIVE_STORAGE_LOCAL_DIR is not set.")
     if provider == "s3":
-        for name, value in (
-            ("ARCHIVE_S3_BUCKET", settings.archive_s3_bucket),
-            ("ARCHIVE_S3_ACCESS_KEY_ID", settings.archive_s3_access_key_id),
-            ("ARCHIVE_S3_SECRET_ACCESS_KEY", settings.archive_s3_secret_access_key),
-        ):
-            if not value.strip() or value.startswith(PLACEHOLDER_PREFIX):
-                problems.append(f"{name} must be set for S3 storage.")
+        problems.extend(_s3_problems(settings))
     if settings.backup_enabled and settings.backup_retention_days <= 0:
         problems.append("BACKUP_RETENTION_DAYS must be more than 0.")
     return problems
+
+
+def _msg91_problems(settings: Settings) -> list[str]:
+    """MSG91 sends only DLT-approved templates; every id they need must be set."""
+    problems = [
+        f"{name} is required to send customer summaries through MSG91."
+        for name, value in (
+            ("MSG91_AUTH_KEY", settings.msg91_auth_key),
+            ("MSG91_DLT_ENTITY_ID", settings.msg91_dlt_entity_id),
+            ("MSG91_TEMPLATE_ID_FULL", settings.msg91_template_id_full),
+            ("MSG91_TEMPLATE_ID_CONCERN", settings.msg91_template_id_concern),
+            ("MSG91_TEMPLATE_ID_GENERAL", settings.msg91_template_id_general),
+            ("SMS_BRAND_NAME", settings.sms_brand_name),
+        )
+        if value.strip() in _UNSET or value.startswith(PLACEHOLDER_PREFIX)
+    ]
+    sender_id = settings.customer_summary_sms_sender_id.strip()
+    if not (len(sender_id) == 6 and sender_id.isascii() and sender_id.isalpha()):
+        problems.append(
+            "CUSTOMER_SUMMARY_SMS_SENDER_ID must be the 6-letter DLT header to send "
+            "customer summaries through MSG91."
+        )
+    return problems
+
+
+def _asterisk_problems(settings: Settings) -> list[str]:
+    problems: list[str] = []
+    secret = settings.asterisk_bridge_secret.strip()
+    if (
+        secret in _UNSET
+        or secret.startswith(PLACEHOLDER_PREFIX)
+        or len(secret) < MIN_SECRET_LENGTH
+    ):
+        problems.append(
+            f"ASTERISK_BRIDGE_SECRET must be a random value of at least {MIN_SECRET_LENGTH} "
+            "characters."
+        )
+    if not settings.telephony_stream_auth_required:
+        problems.append("TELEPHONY_STREAM_AUTH_REQUIRED must be true when telephony is enabled.")
+    if not settings.asterisk_stream_base_url.strip().startswith("wss://"):
+        problems.append("ASTERISK_STREAM_BASE_URL must be a wss:// URL.")
+    if not settings.asterisk_public_base_url.strip().startswith("https://"):
+        problems.append(
+            "ASTERISK_PUBLIC_BASE_URL must be the https:// address the bridge reaches."
+        )
+    if not settings.asterisk_icr_dial_targets.strip():
+        problems.append(
+            "ASTERISK_ICR_DIAL_TARGETS is empty: incoming calls would not be connected to an ICR."
+        )
+    return problems
+
+
+def _plivo_problems(settings: Settings) -> list[str]:
+    if settings.plivo_auth_token.strip() in _UNSET:
+        return []  # telephony is off
+    problems: list[str] = []
+    if not settings.plivo_validate_signatures:
+        problems.append("PLIVO_VALIDATE_SIGNATURES must be true when telephony is enabled.")
+    if not settings.telephony_stream_auth_required:
+        problems.append("TELEPHONY_STREAM_AUTH_REQUIRED must be true when telephony is enabled.")
+    if not settings.plivo_stream_base_url.strip().startswith("wss://"):
+        problems.append("PLIVO_STREAM_BASE_URL must be a wss:// URL.")
+    if not settings.plivo_public_base_url.strip().startswith("https://"):
+        problems.append(
+            "PLIVO_PUBLIC_BASE_URL must be the https:// address Plivo's webhooks reach."
+        )
+    if not settings.plivo_icr_dial_targets.strip():
+        problems.append(
+            "PLIVO_ICR_DIAL_TARGETS is empty: incoming calls would not be connected to an ICR."
+        )
+    return problems
+
+
+def _telephony_problems(settings: Settings) -> list[str]:
+    if settings.telephony_provider.strip().lower() == "asterisk":
+        return _asterisk_problems(settings)
+    return _plivo_problems(settings)
 
 
 def configuration_problems(settings: Settings) -> list[str]:
@@ -69,21 +182,14 @@ def configuration_problems(settings: Settings) -> list[str]:
         problems.append("CORS_ALLOWED_ORIGINS is empty; the web app could not call the API.")
     if "*" in origins:
         problems.append("CORS_ALLOWED_ORIGINS must list origins explicitly, not '*'.")
+    plain_http = [o for o in origins if o != "*" and not o.startswith("https://")]
+    if plain_http:
+        problems.append(
+            "CORS_ALLOWED_ORIGINS must be https:// origins (the address behind caddy): "
+            + ", ".join(plain_http)
+        )
 
-    telephony_on = settings.plivo_auth_token.strip() not in _UNSET
-    if telephony_on:
-        if not settings.plivo_validate_signatures:
-            problems.append("PLIVO_VALIDATE_SIGNATURES must be true when telephony is enabled.")
-        if not settings.telephony_stream_auth_required:
-            problems.append(
-                "TELEPHONY_STREAM_AUTH_REQUIRED must be true when telephony is enabled."
-            )
-        if not settings.plivo_stream_base_url.strip().startswith("wss://"):
-            problems.append("PLIVO_STREAM_BASE_URL must be a wss:// URL.")
-        if not settings.plivo_icr_dial_targets.strip():
-            problems.append(
-                "PLIVO_ICR_DIAL_TARGETS is empty: incoming calls would not be connected to an ICR."
-            )
+    problems.extend(_telephony_problems(settings))
 
     if settings.crm_provider.strip().lower() == "json_file":
         crm_path = settings.crm_json_path.strip()
@@ -107,6 +213,8 @@ def configuration_problems(settings: Settings) -> list[str]:
                 "SMS_GATE_USERNAME and SMS_GATE_PASSWORD are required to send customer "
                 "summaries through the SMS gateway."
             )
+        elif delivery == "msg91":
+            problems.extend(_msg91_problems(settings))
 
     if settings.recording_enabled:
         # Imported here: only this check needs the encryption library.

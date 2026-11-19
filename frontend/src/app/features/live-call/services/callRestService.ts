@@ -44,7 +44,24 @@ export interface StartCallRequest {
   start_time?: number | null
 }
 
+export interface ClickToCallStatusDto {
+  available: boolean
+  reason: string | null
+}
+
 export class CallRestService {
+  // Whether Start new call can ring real phones for the signed-in user.
+  getClickToCallStatus() {
+    return apiClient.get<ClickToCallStatusDto>('/api/v1/click-to-call')
+  }
+
+  // Rings the executive's phone, then the customer's.
+  startClickToCall(customerNumber: string) {
+    return apiClient.post<CallResponseDto>('/api/v1/click-to-call', {
+      customer_number: customerNumber,
+    })
+  }
+
   startCall(request: StartCallRequest) {
     return apiClient.post<CallResponseDto>(
       '/api/v1/calls',

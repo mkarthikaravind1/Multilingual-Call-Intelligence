@@ -127,6 +127,34 @@ def test_preserves_service_estimate_from_request():
     assert summary.service_estimate is estimate
 
 
+def test_keeps_the_short_sms_phrases():
+    payload = {
+        **VALID_PAYLOAD,
+        "sms_concern": " Vehicle not ready on time ",
+        "sms_next_step": "Call back tomorrow",
+    }
+    client = FakeLLMClient(json.dumps(payload))
+
+    summary = LLMPostCallSummaryProvider(client).generate_summary(_request())
+
+    assert summary is not None
+    assert summary.sms_concern == "Vehicle not ready on time"
+    assert summary.sms_next_step == "Call back tomorrow"
+    assert '"sms_concern"' in client.requests[0].prompt
+
+
+def test_short_sms_phrases_are_optional():
+    payload = {**VALID_PAYLOAD, "sms_concern": 42}
+
+    summary = LLMPostCallSummaryProvider(FakeLLMClient(json.dumps(payload))).generate_summary(
+        _request()
+    )
+
+    assert summary is not None
+    assert summary.sms_concern == ""
+    assert summary.sms_next_step == ""
+
+
 def test_returns_none_when_llm_returns_invalid_json():
     provider = LLMPostCallSummaryProvider(FakeLLMClient("not json"))
 

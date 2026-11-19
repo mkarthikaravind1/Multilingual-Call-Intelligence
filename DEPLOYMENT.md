@@ -4,29 +4,47 @@
 
 | Service    | Image                  | Role                                                           |
 |------------|------------------------|----------------------------------------------------------------|
+| `caddy`    | `caddy:2.8.4`          | HTTPS front door on 80/443: Let's Encrypt certificates, forwards to `web` and Grafana |
 | `web`      | `frontend/Dockerfile`  | nginx: serves the web app, proxies `/api` (incl. WebSockets)    |
 | `backend`  | `backend/Dockerfile`   | FastAPI API, telephony webhooks + media streams, background jobs |
 | `postgres` | `postgres:16`          | All business data                                              |
 | `redis`    | `redis:7`              | Live state shared by API instances, telephony call mapping      |
 
 The browser, Plivo's webhooks and Plivo's media stream all reach the API
-through `web`, so one public host name serves everything.
+through `caddy` and then `web`, so one public host name (`PUBLIC_DOMAIN`)
+serves everything; Grafana has its own (`GRAFANA_DOMAIN`). Only `caddy` is
+open to the internet. `web` and Grafana listen on the server's 127.0.0.1
+(`WEB_PORT`, `GRAFANA_PORT`) for checks from the server itself.
 
 ## First deployment
 
-Run these from the repository root:
+Before the first start:
+
+1. **DNS:** point A records for `PUBLIC_DOMAIN` (e.g. `calls.example.in`) and
+   `GRAFANA_DOMAIN` (e.g. `grafana.example.in`) at the server's Elastic IP.
+   Caddy asks Let's Encrypt for certificates as it starts; if the names do
+   not lead to this server yet, that fails and Caddy retries less and less
+   often.
+2. **Firewall (AWS security group):** open 80 and 443 (TCP, and UDP 443 for
+   HTTP/3) to everyone. Port 80 is needed for Let's Encrypt and redirects to
+   https. Keep 8080 and 3000 closed, and 22 open only to your own address.
+
+Then run these from the repository root:
 
 ```bash
 cp deploy/.env.production.example deploy/.env.production
 # Replace every "replace-with-..." value: POSTGRES_PASSWORD, AUTH_SECRET_KEY,
-# CORS_ALLOWED_ORIGINS, BOOTSTRAP_ADMIN_EMAIL/PASSWORD and your provider keys.
+# BOOTSTRAP_ADMIN_EMAIL/PASSWORD, ACME_EMAIL and your provider keys. Set
+# PUBLIC_DOMAIN and GRAFANA_DOMAIN, and the same names in CORS_ALLOWED_ORIGINS,
+# PLIVO_PUBLIC_BASE_URL, PLIVO_STREAM_BASE_URL and GRAFANA_URL.
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.production config --quiet
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.production up -d --build
 ```
 
 `deploy/.env.production` is git-ignored; only the example (placeholders) is
 committed. The file is used twice: `--env-file` fills in the compose file's
-own variables (`POSTGRES_*`, `WEB_PORT`, `INSTALL_DIARIZATION`), and the
+own variables (`POSTGRES_*`, `PUBLIC_DOMAIN`, `GRAFANA_DOMAIN`, `ACME_EMAIL`,
+`WEB_PORT`, `INSTALL_DIARIZATION`), and the
 backend service loads it as its environment (`env_file`). The compose file
 itself sets `APP_ENV=production`, `DATABASE_URL`, `REDIS_URL` and the Redis
 store providers, so those need not be in the file.
@@ -56,8 +74,13 @@ with a default password); never use it in production.
   backend stopped, `python -m app.cli renumber-calls` (a dry run that lists
   what would change) and then the same with `--yes`. Take a backup first:
   links to the old ids stop working.
-- **TLS**: put a TLS-terminating proxy or load balancer in front of `web`.
-  Plivo needs `https://` webhooks and a `wss://` media stream.
+- **HTTPS**: `caddy` (`deploy/caddy/Caddyfile`) gets and renews the
+  certificates by itself and keeps them in the `caddy_data` volume; never
+  delete it, or every start asks Let's Encrypt again (it limits that).
+  Check the first start with `docker compose ... logs caddy` ("certificate
+  obtained successfully" for both names), then open
+  `https://<PUBLIC_DOMAIN>/health/ready`. Reloading the Caddyfile keeps open
+  media streams for up to 30 minutes, so live calls are not cut.
 
 With `APP_ENV=production` the API refuses to start on unsafe settings (weak
 `AUTH_SECRET_KEY`, missing database, wildcard CORS, telephony without
@@ -270,10 +293,10 @@ in `deploy/monitoring/`:
 |--------------|------------------------------------------------------------------|
 | prometheus   | Scrapes the backend every 15 s (sends `METRICS_TOKEN`); keeps 30 days (`PROMETHEUS_RETENTION`). |
 | alertmanager | E-mails alerts to `ALERT_EMAIL_TO` through `SMTP_SMARTHOST` (STARTTLS), critical ones repeated hourly, others every 4 h, plus a "resolved" mail. See [E-mail alerts](#e-mail-alerts). |
-| grafana      | Published on `GRAFANA_PORT` (3000). Sign in with `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`. Opens on the **Multilingual Call Intelligence** dashboard. |
+| grafana      | At `https://<GRAFANA_DOMAIN>` through caddy (and `127.0.0.1:GRAFANA_PORT` on the server). Sign in with `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`. Opens on the **Multilingual Call Intelligence** dashboard. |
 
 Set the monitoring values in `deploy/.env.production` (see the example
-file). Keep Grafana behind your TLS proxy or on an internal network.
+file).
 
 Alert rules (`deploy/monitoring/prometheus/alerts.yml`):
 
