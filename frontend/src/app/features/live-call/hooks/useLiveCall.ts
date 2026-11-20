@@ -15,6 +15,7 @@ import {
 } from '../adapters/toViewModel'
 
 import { callRestService } from '../services/callRestService'
+import { reconcileTranscript } from '../transcriptOrder'
 
 import {
   liveCallSocket,
@@ -96,11 +97,20 @@ export function useLiveCall(
   // reconnect refreshes once to catch up on anything missed while down.
   const hasConnectedRef = useRef(false)
 
+  // A live update, the safety-net poll and a reconnect can each fetch the
+  // call at nearly the same moment, and their replies can come back in any
+  // order. Each fetch is numbered; a reply older than one already shown is
+  // dropped, so a line never vanishes because a stale snapshot landed last.
+  const fetchSequenceRef = useRef(0)
+  const shownSequenceRef = useRef(0)
+
   const refreshCallState = useCallback(
     async (
       targetCallId: string,
       includeAnalysis = true,
     ) => {
+      const sequence = ++fetchSequenceRef.current
+
       const callResponse =
         await callRestService.getCall(
           targetCallId,
@@ -108,10 +118,13 @@ export function useLiveCall(
 
       if (
         activeCallIdRef.current !==
-        targetCallId
+          targetCallId ||
+        sequence < shownSequenceRef.current
       ) {
         return
       }
+
+      shownSequenceRef.current = sequence
 
       setCall(
         toCallMetadataViewModel(
@@ -119,10 +132,13 @@ export function useLiveCall(
         ),
       )
 
-      setTranscript(
+      const incoming =
         callResponse.utterances.map(
           toTranscriptTurnViewModel,
-        ),
+        )
+
+      setTranscript((previous) =>
+        reconcileTranscript(previous, incoming),
       )
 
       if (!includeAnalysis) {

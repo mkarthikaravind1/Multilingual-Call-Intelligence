@@ -986,6 +986,92 @@
   max-height: 650px;
   overflow-y: auto;
   padding-right: 4px;
+  /* Rows measure their offsetTop from here (live scroll anchoring). */
+  position: relative;
+}
+
+/* Newest-first: the page keeps the reader's line in place by hand, so the
+   browser's own scroll anchoring must not adjust it a second time. */
+.live-call__transcript-list--live {
+  overflow-anchor: none;
+}
+
+.live-call__transcript-frame {
+  position: relative;
+}
+
+/* "↑ 3 new lines": shown while the reader is scrolled away from the top. */
+.live-call__new-lines {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+}
+
+.live-call__new-lines:hover {
+  background: var(--color-primary-strong);
+}
+
+.live-call__new-lines:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.live-call__show-earlier {
+  align-self: center;
+}
+
+/* The line just spoken: lifted so the eye lands on it first. */
+.live-call__turn--latest {
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-card);
+}
+
+.live-call__turn--latest p {
+  font-size: 1.05rem;
+}
+
+.live-call__latest-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* A line that arrives while the call is open fades in once, wherever it
+   lands, so a late line placed below the top is still noticed. */
+.live-call__turn--new {
+  animation: transcript-line-in 1.6s ease-out;
+}
+
+@keyframes transcript-line-in {
+  from {
+    background: var(--color-accent-soft);
+    transform: translateY(-4px);
+    opacity: 0.4;
+  }
+  25% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-call__turn--new {
+    animation: none;
+  }
 }
 
 .live-call__turn {

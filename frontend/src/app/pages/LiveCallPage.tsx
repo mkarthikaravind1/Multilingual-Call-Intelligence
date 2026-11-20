@@ -236,6 +236,7 @@ export function LiveCallPage() {
             <div className="live-call__main-column">
               <TranscriptPanel
                 transcript={liveCall.transcript}
+                mode="live"
               />
             </div>
 
