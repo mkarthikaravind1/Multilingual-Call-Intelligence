@@ -270,6 +270,8 @@ export function LiveCallPage() {
           <div className="live-workspace">
             <div className="live-workspace__transcript">
               <TranscriptPanel
+                // A new call starts afresh: no fade-ins or read-outs carried over.
+                key={callId}
                 transcript={liveCall.transcript}
                 mode="live"
                 liveActivity={

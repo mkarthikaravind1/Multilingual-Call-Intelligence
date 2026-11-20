@@ -5,6 +5,12 @@ import { formatElapsedSeconds } from '../../../format/time'
 import { lineToneKey } from '../../../format/tone'
 import { formatAiStatus } from '../adapters/toViewModel'
 import { useTranscriptFollow } from '../hooks/useTranscriptFollow'
+import {
+  lineLang,
+  planAnnouncement,
+  spokenLanguageNames,
+  type Announcement,
+} from '../lineLanguage'
 import { SPEAKER_LABELS, isKeyMoment, speakerKind } from '../transcriptLines'
 import { ToneTimeline } from './ToneTimeline'
 
@@ -87,16 +93,23 @@ const TranscriptTurn = memo(function TranscriptTurn({
           {SPEAKER_LABELS[kind]}
         </span>
 
+        {/* Hidden from screen readers: the newest line is first anyway, and
+            a tag hopping from line to line would only be noise. */}
         {isLatest && (
-          <span className="live-call__latest-tag">Latest</span>
+          <span className="live-call__latest-tag" aria-hidden="true">Latest</span>
         )}
 
         {turn.languages.length >
           0 && (
           <span className="live-call__language">
-            {turn.languages.join(
-              ' · ',
-            )}
+            <span aria-hidden="true">
+              {turn.languages.join(
+                ' · ',
+              )}
+            </span>
+            <span className="visually-hidden">
+              {spokenLanguageNames(turn.languages)}
+            </span>
           </span>
         )}
 
@@ -114,7 +127,7 @@ const TranscriptTurn = memo(function TranscriptTurn({
         )}
       </div>
 
-      <p>
+      <p lang={lineLang(turn.languages, turn.transcript)}>
         {turn.transcript}
       </p>
 
@@ -138,6 +151,76 @@ const TranscriptTurn = memo(function TranscriptTurn({
     </article>
   )
 })
+
+type AnnouncerState = {
+  // The transcript last looked at, so a re-render with the same one does nothing.
+  transcript: TranscriptTurnViewModel[]
+  handled: Set<string>
+  message: Announcement | null
+  // Bumped per message, so the same words said twice are still announced.
+  count: number
+}
+
+// Live mode: reads each line that arrives during the call to a screen
+// reader exactly once, in its own language. The visible list stays quiet
+// (aria-live off), so its "Latest" tag, filter and "show earlier" changes
+// are never read out, and nothing is read twice.
+function LineAnnouncer({
+  transcript,
+  active,
+}: {
+  // The whole call, oldest first: the filter never affects what is read.
+  transcript: TranscriptTurnViewModel[]
+  // Only while the call is on.
+  active: boolean
+}) {
+  // Lines already there when the panel opened are the starting point.
+  const [state, setState] = useState<AnnouncerState>(() => ({
+    transcript,
+    handled: new Set(transcript.map((turn) => turn.utteranceId)),
+    message: null,
+    count: 0,
+  }))
+
+  // Adjusting state during render: React's pattern for deriving it from props.
+  if (state.transcript !== transcript) {
+    const plan = planAnnouncement(
+      state.handled,
+      transcript.map((turn) => ({
+        id: turn.utteranceId,
+        speaker: SPEAKER_LABELS[speakerKind(turn.speakerRole)],
+        text: turn.transcript,
+        lang: lineLang(turn.languages, turn.transcript),
+      })),
+    )
+    const speaks = active && (plan.summary !== null || plan.lines.length > 0)
+    setState({
+      transcript,
+      handled: plan.handled,
+      message: speaks ? plan : state.message,
+      count: speaks ? state.count + 1 : state.count,
+    })
+  }
+
+  const { message, count } = state
+  return (
+    <div className="visually-hidden" aria-live="polite">
+      {message && (
+        <div key={count}>
+          {message.summary !== null ? (
+            <p>{message.summary}</p>
+          ) : (
+            message.lines.map((line, index) => (
+              <p key={index} lang={line.lang}>
+                {line.text}
+              </p>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function TranscriptPanel({
   transcript,
@@ -184,6 +267,8 @@ export function TranscriptPanel({
 
   return (
     <section className="panel live-call__transcript-panel">
+      {isLive && <LineAnnouncer transcript={transcript} active={liveActivity !== null} />}
+
       <div className="live-call__section-heading">
         <div>
           <p className="panel__label">
@@ -247,6 +332,10 @@ export function TranscriptPanel({
             }`}
             ref={listRef}
             onScroll={onScroll}
+            // A log by meaning, but silent: LineAnnouncer reads new lines.
+            {...(isLive
+              ? { role: 'log', 'aria-live': 'off' as const, 'aria-label': 'Live transcript' }
+              : {})}
           >
             {isLive && liveActivity && <LiveActivitySlot activity={liveActivity} />}
 
