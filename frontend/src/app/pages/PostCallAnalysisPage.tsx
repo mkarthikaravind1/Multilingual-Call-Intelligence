@@ -3,11 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../api/errors'
 import { CallStatusBadge } from '../components/CallStatusBadge'
+import { RecordTime } from '../components/RecordTime'
 import { StatePanel } from '../components/StatePanel'
 import { formatCallDuration } from '../format/time'
 
 import { AiReviewPanel } from '../features/ai-improvement/components/AiReviewPanel'
 import { CustomerPanel } from '../features/customer/components/CustomerPanel'
+import { customerRestService } from '../features/customer/services/customerRestService'
+import type { CallCustomerDto } from '../features/customer/types/dto'
 import { EscalationCard } from '../features/escalation/components/EscalationCard'
 import { CallComplaintsPanel } from '../features/complaints/components/CallComplaintsPanel'
 import { useAuth } from '../auth/useAuth'
@@ -71,6 +74,9 @@ export function PostCallAnalysisPage() {
   const [summaryPollFinishedFor, setSummaryPollFinishedFor] = useState<string | null>(null)
   const [isRetrying, setIsRetrying] = useState(false)
   const [retryNotice, setRetryNotice] = useState<string | null>(null)
+  // Who the call was with, for the header. The call itself does not carry
+  // it; the customer record (the same one the customer panel shows) does.
+  const [customer, setCustomer] = useState<CallCustomerDto | null>(null)
 
   useEffect(() => {
     if (!callId) {
@@ -128,6 +134,33 @@ export function PostCallAnalysisPage() {
       cancelled = true
     }
   }, [callId])
+
+  // Readers have no customer panel; for them the header is loaded here.
+  // (For everyone else the panel loads it and reports it back.)
+  useEffect(() => {
+    if (!callId || !isReader) return
+    let cancelled = false
+    customerRestService
+      .getCallCustomer(callId)
+      .then((response) => {
+        if (!cancelled) setCustomer(response)
+      })
+      .catch(() => {
+        // The header falls back to "Customer not identified".
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [callId, isReader])
+
+  const shownCustomer = customer?.call_id === callId ? customer : null
+  const customerName = shownCustomer?.customer?.name ?? call?.customerName ?? null
+  const callerNumber = shownCustomer?.caller_number ?? call?.callerNumber ?? null
+  const vehicleRegistration =
+    shownCustomer?.vehicles.find((vehicle) => vehicle.vehicle_id === shownCustomer.selected_vehicle_id)
+      ?.registration_number ??
+    call?.vehicleRegistration ??
+    null
 
   const isActiveCall = call?.status.toLowerCase() === 'active'
   const isCompletedCall = call?.status.toLowerCase() === 'completed'
@@ -268,14 +301,23 @@ export function PostCallAnalysisPage() {
         <>
           <div className="panel">
             <div className="section-heading">
-              <div className="post-call__call-line">
-                <h3 className="section-title">{call.callId}</h3>
-                <span>
-                  Duration: <strong>{formatCallDuration(call.startTime, call.endTime)}</strong>
-                </span>
-                <span>
-                  Utterances: <strong>{call.utteranceCount}</strong>
-                </span>
+              <div className="post-call__identity">
+                <h3 className="section-title">
+                  {customerName ?? callerNumber ?? 'Customer not identified'}
+                </h3>
+                <div className="post-call__call-line">
+                  {vehicleRegistration && (
+                    <span className="post-call__vehicle">{vehicleRegistration}</span>
+                  )}
+                  {customerName && callerNumber && <span>{callerNumber}</span>}
+                  <span>{call.callId}</span>
+                  <span>
+                    <RecordTime seconds={call.startTime} />
+                  </span>
+                  <span>
+                    Duration: <strong>{formatCallDuration(call.startTime, call.endTime)}</strong>
+                  </span>
+                </div>
               </div>
 
               <div className="button-row">
@@ -332,6 +374,29 @@ export function PostCallAnalysisPage() {
             </section>
           )}
 
+          {/* What happens next sits right under the summary: the message to
+              the customer and the complaints still to follow up. */}
+          {!isReader && (
+            <section className="panel">
+              <p className="panel__label">Customer follow-up</p>
+              <div className="integration-grid">
+                <SummaryDeliveryPanel
+                  callId={call.callId}
+                  isCallActive={isActiveCall}
+                  refreshToken={`${call.status}:${hasSummary}`}
+                />
+              </div>
+            </section>
+          )}
+
+          {!isReader && (
+            <CallComplaintsPanel
+              callId={call.callId}
+              isCallActive={isActiveCall}
+              refreshToken={call.status}
+            />
+          )}
+
           <div className="live-call__workspace-grid">
             <div className="live-call__main-column">
               <TranscriptPanel transcript={utterances} />
@@ -347,7 +412,9 @@ export function PostCallAnalysisPage() {
                   setAnalysis((current) => (current ? { ...current, escalation } : current))
                 }
               />
-              {!isReader && <CustomerPanel callId={call.callId} />}
+              {!isReader && (
+                <CustomerPanel callId={call.callId} onCustomerChange={setCustomer} />
+              )}
               <section className="panel">
                 <p className="panel__label">Service estimate</p>
                 <ServiceEstimatePanel
@@ -363,33 +430,15 @@ export function PostCallAnalysisPage() {
             </aside>
           </div>
 
-          {!isReader && (
-            <CallComplaintsPanel
-              callId={call.callId}
-              isCallActive={isActiveCall}
-              refreshToken={call.status}
-            />
-          )}
+          {!isReader && <AiReviewPanel callId={call.callId} />}
 
+          {/* The audit trail is for checking who did what; folded away so it
+              does not push the call itself down the page. */}
           {canSeeAudit && (
-            <CallAuditPanel callId={call.callId} refreshToken={`${call.status}:${hasSummary}`} />
-          )}
-
-          {!isReader && (
-            <>
-              <AiReviewPanel callId={call.callId} />
-
-              <section className="panel">
-                <p className="panel__label">Customer follow-up</p>
-                <div className="integration-grid">
-                  <SummaryDeliveryPanel
-                    callId={call.callId}
-                    isCallActive={isActiveCall}
-                    refreshToken={`${call.status}:${hasSummary}`}
-                  />
-                </div>
-              </section>
-            </>
+            <details className="post-call__more">
+              <summary>Call audit trail</summary>
+              <CallAuditPanel callId={call.callId} refreshToken={`${call.status}:${hasSummary}`} />
+            </details>
           )}
         </>
       )}

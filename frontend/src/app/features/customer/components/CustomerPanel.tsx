@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError } from '../../../api/errors'
 import { StatePanel } from '../../../components/StatePanel'
@@ -18,6 +18,9 @@ const STATUS_MESSAGES: Record<Exclude<CallCustomerDto['status'], 'matched'>, str
 
 type CustomerPanelProps = {
   callId: string
+  // Told each time the call's customer is loaded or changed here, so the
+  // page header can show the same name and vehicle.
+  onCustomerChange?: (customer: CallCustomerDto) => void
 }
 
 function vehicleLabel(vehicle: VehicleDto): string {
@@ -29,7 +32,7 @@ function toMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback
 }
 
-export function CustomerPanel({ callId }: CustomerPanelProps) {
+export function CustomerPanel({ callId, onCustomerChange }: CustomerPanelProps) {
   const [data, setData] = useState<CallCustomerDto | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -39,6 +42,13 @@ export function CustomerPanel({ callId }: CustomerPanelProps) {
   const [isChangingCustomer, setIsChangingCustomer] = useState(false)
   const [showAllHistory, setShowAllHistory] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+
+  // The latest callback, so a new function from the parent never reloads
+  // the customer.
+  const onCustomerChangeRef = useRef(onCustomerChange)
+  useEffect(() => {
+    onCustomerChangeRef.current = onCustomerChange
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -50,6 +60,7 @@ export function CustomerPanel({ callId }: CustomerPanelProps) {
         const response = await customerRestService.getCallCustomer(callId)
         if (!cancelled) {
           setData(response)
+          onCustomerChangeRef.current?.(response)
         }
       } catch (err) {
         if (!cancelled) {
@@ -73,7 +84,9 @@ export function CustomerPanel({ callId }: CustomerPanelProps) {
     setIsSaving(true)
     setActionError(null)
     try {
-      setData(await action())
+      const updated = await action()
+      setData(updated)
+      onCustomerChangeRef.current?.(updated)
       return true
     } catch (err) {
       setActionError(toMessage(err, fallback))

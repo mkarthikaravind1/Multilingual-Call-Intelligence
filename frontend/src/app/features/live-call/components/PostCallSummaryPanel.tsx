@@ -75,71 +75,100 @@ export function PostCallSummaryPanel({ state, summary }: PostCallSummaryPanelPro
         <SummaryStatus state={effectiveState === 'available' ? 'unavailable' : effectiveState} />
       ) : (
         <>
-          <div className="fact-grid">
-            <div className="fact">
-              <span>Sentiment</span>
-              <div className="list-card__meta">
-                <SentimentBadge label={summary.sentiment.label} />
-                <small className="fact__note">
-                  {Math.round(summary.sentiment.confidence * 100)}% confidence
-                </small>
-              </div>
-            </div>
-            <div className="fact">
-              <span>Follow-up</span>
-              <div className="list-card__meta">
-                <span
-                  className={`badge badge--${summary.followUpRequired ? 'warning' : 'success'}`}
-                >
-                  {summary.followUpRequired ? 'Required' : 'Not required'}
-                </span>
-              </div>
-            </div>
-            <div className="fact">
-              <span>Languages</span>
-              <div className="list-card__meta">
+          <p className="panel__label">What the call was about</p>
+          <p className="summary-text summary-text--lead">{summary.overallSummary}</p>
+
+          <div className="action-summary">
+            <section className="action-summary__section">
+              <h4 className="action-summary__title">Issues raised</h4>
+              {summary.complaints.length === 0 ? (
+                <p className="action-summary__empty">No complaints on this call.</p>
+              ) : (
+                <ul className="action-summary__issues">
+                  {summary.complaints.map((complaint) => (
+                    <li key={complaint.category}>
+                      <div className="list-card__meta">
+                        <strong>{complaint.category}</strong>
+                        <ComplaintStatusBadge status={complaint.status} />
+                      </div>
+                      <p>{complaint.description}</p>
+                      {complaint.evidence && (
+                        <p className="action-summary__evidence">
+                          Customer said: “{complaint.evidence}”
+                          {complaint.confidence !== null &&
+                            ` · ${Math.round(complaint.confidence * 100)}% sure`}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="action-summary__section">
+              <h4 className="action-summary__title">What we promised</h4>
+              {summary.actionsPromised.length === 0 ? (
+                <p className="action-summary__empty">Nothing was promised on this call.</p>
+              ) : (
+                <ul className="bullet-list">
+                  {summary.actionsPromised.map((action) => (
+                    <li key={action}>{action}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section
+              className={`action-summary__section${
+                summary.unresolvedIssues.length > 0 ? ' action-summary__section--open' : ''
+              }`}
+            >
+              <h4 className="action-summary__title">Still open</h4>
+              {summary.unresolvedIssues.length === 0 ? (
+                <p className="action-summary__empty">Nothing was left open.</p>
+              ) : (
+                <ul className="bullet-list">
+                  {summary.unresolvedIssues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="action-summary__section">
+              <h4 className="action-summary__title">Next step</h4>
+              <span
+                className={`badge badge--${summary.followUpRequired ? 'warning' : 'success'}`}
+              >
+                {summary.followUpRequired ? 'Follow-up required' : 'No follow-up needed'}
+              </span>
+              {summary.customerSummary && (
+                <>
+                  <p className="action-summary__subtitle">Message for the customer</p>
+                  <p className="summary-callout">{summary.customerSummary}</p>
+                </>
+              )}
+            </section>
+          </div>
+
+          <div className="action-summary__facts">
+            <span>
+              Customer tone <SentimentBadge label={summary.sentiment.label} />
+              <small className="fact__note">
+                {Math.round(summary.sentiment.confidence * 100)}% sure
+              </small>
+            </span>
+            {summary.languages.length > 0 && (
+              <span>
+                Languages{' '}
                 {summary.languages.map((language) => (
                   <span key={language} className="badge">
                     {language.toUpperCase()}
                   </span>
                 ))}
-              </div>
-            </div>
+              </span>
+            )}
           </div>
-
-          {summary.actionsPromised.length > 0 && (
-            <div className="spaced-top">
-              <p className="panel__label">Actions promised</p>
-              <ul className="bullet-list">
-                {summary.actionsPromised.map((action) => (
-                  <li key={action}>{action}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {summary.complaints.length > 0 && (
-            <div className="spaced-top">
-              <p className="panel__label">Complaints</p>
-              <div className="card-stack">
-                {summary.complaints.map((complaint) => (
-                  <article key={complaint.category} className="list-card">
-                    <div className="list-card__meta">
-                      <strong className="list-card__title">{complaint.category}</strong>
-                      <ComplaintStatusBadge status={complaint.status} />
-                    </div>
-                    <p>{complaint.description}</p>
-                    <div className="list-card__facts">
-                      <span>Evidence: “{complaint.evidence}”</span>
-                      {complaint.confidence !== null && (
-                        <span>Confidence: {Math.round(complaint.confidence * 100)}%</span>
-                      )}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
-          )}
         </>
       )}
     </section>
