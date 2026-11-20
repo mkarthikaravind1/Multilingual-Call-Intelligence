@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../api/errors'
@@ -34,7 +34,11 @@ import {
 } from '../features/live-call/components/PostCallSummaryPanel'
 import { ServiceEstimatePanel } from '../features/live-call/components/ServiceEstimatePanel'
 import { ToneIndicator } from '../features/live-call/components/ToneIndicator'
-import { TranscriptPanel } from '../features/live-call/components/TranscriptPanel'
+import {
+  TranscriptPanel,
+  type LineFocusRequest,
+} from '../features/live-call/components/TranscriptPanel'
+import { findComplaintLine } from '../features/live-call/jumpToLine'
 
 import type {
   CallAnalysisViewModel,
@@ -77,6 +81,24 @@ export function PostCallAnalysisPage() {
   // Who the call was with, for the header. The call itself does not carry
   // it; the customer record (the same one the customer panel shows) does.
   const [customer, setCustomer] = useState<CallCustomerDto | null>(null)
+  // A complaint in the summary asked to be shown in the transcript.
+  const [lineFocus, setLineFocus] = useState<LineFocusRequest | null>(null)
+
+  // The transcript line each summary complaint was raised on, by category.
+  const summaryComplaints = analysis?.postCallSummary?.complaints
+  const complaintLines = useMemo(() => {
+    const lines = utterances.map((turn) => ({
+      id: turn.utteranceId,
+      text: turn.transcript,
+      categories: turn.complaintCategories,
+    }))
+    const found: Record<string, string> = {}
+    for (const complaint of summaryComplaints ?? []) {
+      const lineId = findComplaintLine(lines, complaint.category, complaint.evidence)
+      if (lineId) found[complaint.category] = lineId
+    }
+    return found
+  }, [utterances, summaryComplaints])
 
   useEffect(() => {
     if (!callId) {
@@ -347,6 +369,8 @@ export function PostCallAnalysisPage() {
           <PostCallSummaryPanel
             state={summaryState}
             summary={analysis.postCallSummary}
+            complaintLines={complaintLines}
+            onShowLine={(utteranceId) => setLineFocus({ utteranceId, nonce: Date.now() })}
           />
 
           {summaryState === 'unavailable' && canRetryProcessing && (
@@ -399,7 +423,7 @@ export function PostCallAnalysisPage() {
 
           <div className="live-call__workspace-grid">
             <div className="live-call__main-column">
-              <TranscriptPanel transcript={utterances} />
+              <TranscriptPanel transcript={utterances} focusRequest={lineFocus} />
             </div>
 
             <aside className="live-call__side-column">

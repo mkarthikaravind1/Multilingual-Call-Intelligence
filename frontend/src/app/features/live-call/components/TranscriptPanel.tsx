@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
 import { humanizeLabel } from '../../../format/text'
 import { formatElapsedSeconds } from '../../../format/time'
@@ -34,6 +34,36 @@ type TranscriptPanelProps = {
   // Live mode, while the call is on: what is happening where the next
   // line will appear. null once the call has ended.
   liveActivity?: LiveActivity | null
+  // Scroll to this line and flash it. A new `nonce` repeats the jump, so
+  // asking for the same line twice still works.
+  focusRequest?: LineFocusRequest | null
+}
+
+export type LineFocusRequest = {
+  utteranceId: string
+  nonce: number
+}
+
+// How long a line jumped to stays ringed.
+const FLASH_MS = 2000
+
+// Ring the line, fading out (or held, then removed, with reduced motion).
+// Done with the Web Animations API rather than a class, so a re-render of
+// the line cannot cut it short and a second jump restarts it.
+function flashLine(element: HTMLElement, reducedMotion: boolean) {
+  const accent =
+    getComputedStyle(element).getPropertyValue('--color-accent').trim() || '#1d6fd8'
+  const ring = `0 0 0 3px ${accent}`
+  element.getAnimations().forEach((animation) => {
+    if (animation.id === 'jump-flash') animation.cancel()
+  })
+  const animation = element.animate(
+    reducedMotion
+      ? [{ boxShadow: ring }, { boxShadow: ring }]
+      : [{ boxShadow: ring }, { boxShadow: ring, offset: 0.4 }, { boxShadow: '0 0 0 3px transparent' }],
+    { duration: FLASH_MS, easing: 'ease-out' },
+  )
+  animation.id = 'jump-flash'
 }
 
 export type LiveActivity = {
@@ -88,7 +118,8 @@ const TranscriptTurn = memo(function TranscriptTurn({
     .join(' ')
 
   return (
-    <article className={className} data-utterance-id={turn.utteranceId}>
+    // tabIndex -1: focusable by a jump to the line, never in the Tab order.
+    <article className={className} data-utterance-id={turn.utteranceId} tabIndex={-1}>
       <div className="live-call__turn-meta">
         <span className="live-call__speaker">
           {SPEAKER_LABELS[kind]}
@@ -237,6 +268,7 @@ export function TranscriptPanel({
   transcript,
   mode = 'review',
   liveActivity = null,
+  focusRequest = null,
 }: TranscriptPanelProps) {
   const isLive = mode === 'live'
 
@@ -246,8 +278,27 @@ export function TranscriptPanel({
   )
   const [showAll, setShowAll] = useState(false)
   const [keyMomentsOnly, setKeyMomentsOnly] = useState(false)
+  // The line to scroll to and flash once it is on screen.
+  const [jump, setJump] = useState<LineFocusRequest | null>(null)
+  const [handledRequest, setHandledRequest] = useState<number | null>(null)
 
   const keyMoments = useMemo(() => transcript.filter(isKeyMoment), [transcript])
+
+  const jumpTo = (utteranceId: string, nonce: number) => {
+    // A line hidden by "Key moments only" is brought back first.
+    if (keyMomentsOnly && !keyMoments.some((turn) => turn.utteranceId === utteranceId)) {
+      setKeyMomentsOnly(false)
+    }
+    setShowAll(true)
+    setJump({ utteranceId, nonce })
+  }
+
+  // A jump asked for from outside (a complaint in the summary). Adjusting
+  // state during render: React's pattern for reacting to a prop.
+  if (focusRequest && focusRequest.nonce !== handledRequest) {
+    setHandledRequest(focusRequest.nonce)
+    jumpTo(focusRequest.utteranceId, focusRequest.nonce)
+  }
   const shown = keyMomentsOnly ? keyMoments : transcript
   const newestId = transcript.at(-1)?.utteranceId ?? null
 
@@ -268,6 +319,22 @@ export function TranscriptPanel({
 
   const listRef = useRef<HTMLDivElement | null>(null)
   const { onScroll, unseenCount, jumpToLatest } = useTranscriptFollow(listRef, rowIds, isLive)
+
+  // Once the line is rendered: scroll the page and the list to it, flash it,
+  // and move focus there so a screen reader reads it.
+  useEffect(() => {
+    if (!jump) return
+    const element = listRef.current?.querySelector<HTMLElement>(
+      `[data-utterance-id="${CSS.escape(jump.utteranceId)}"]`,
+    )
+    if (!element) return
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Instant: from the summary the line can be thousands of pixels away,
+    // and the flash already shows where the jump landed.
+    element.scrollIntoView({ block: 'center', behavior: 'auto' })
+    element.focus({ preventScroll: true })
+    flashLine(element, reducedMotion)
+  }, [jump])
 
   const toggleKeyMoments = (checked: boolean) => {
     setKeyMomentsOnly(checked)
@@ -323,7 +390,12 @@ export function TranscriptPanel({
       ) : (
         <>
         {/* Live, the tone sits in the call header; the strip is for review. */}
-        {!isLive && <ToneTimeline transcript={transcript} />}
+        {!isLive && (
+          <ToneTimeline
+            transcript={transcript}
+            onSelect={(utteranceId) => jumpTo(utteranceId, Date.now())}
+          />
+        )}
         <div className="live-call__transcript-frame">
           {unseenCount > 0 && (
             <button

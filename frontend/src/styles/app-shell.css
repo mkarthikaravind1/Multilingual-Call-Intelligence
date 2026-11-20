@@ -3697,6 +3697,50 @@
   background: var(--tone-color);
 }
 
+/* Clickable bars (post-call page): the whole column is the button, the
+   coloured bar sits at its foot. */
+.tone-timeline__slot {
+  display: flex;
+  flex: 1 1 0;
+  max-width: 28px;
+  min-width: 3px;
+  height: 100%;
+}
+
+.tone-timeline__hit {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-end;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tone-timeline__hit:hover {
+  background: var(--color-surface-strong);
+}
+
+.tone-timeline__hit:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.tone-timeline__hit .tone-timeline__bar {
+  flex: 1 1 auto;
+  max-width: none;
+  min-width: 0;
+}
+
+.tone-timeline__hint {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .tone-timeline__bar--positive { height: 20%; }
 .tone-timeline__bar--neutral { height: 40%; }
 .tone-timeline__bar--negative { height: 60%; }
@@ -4419,6 +4463,22 @@
 .action-summary__issues .action-summary__evidence {
   color: var(--color-text-muted);
   font-size: 0.82rem;
+}
+
+/* "Show in transcript": pushed to the end of the complaint's heading row. */
+.action-summary__show-line {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action-summary__show-line:hover {
+  text-decoration: underline;
 }
 
 .action-summary__facts {

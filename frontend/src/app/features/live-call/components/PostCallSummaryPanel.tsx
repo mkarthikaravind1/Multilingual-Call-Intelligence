@@ -12,6 +12,10 @@ export type PostCallSummaryState =
 type PostCallSummaryPanelProps = {
   state: PostCallSummaryState
   summary: PostCallSummaryViewModel | null
+  // The transcript line each complaint was raised on, by category; a
+  // complaint with a line gets "Show in transcript".
+  complaintLines?: Readonly<Record<string, string>>
+  onShowLine?: (utteranceId: string) => void
 }
 
 function SummaryStatus({ state }: { state: Exclude<PostCallSummaryState, 'available'> }) {
@@ -60,7 +64,12 @@ const STATE_BADGES: Record<PostCallSummaryState, { label: string; tone: string }
   unavailable: { label: 'Not available', tone: 'neutral' },
 }
 
-export function PostCallSummaryPanel({ state, summary }: PostCallSummaryPanelProps) {
+export function PostCallSummaryPanel({
+  state,
+  summary,
+  complaintLines = {},
+  onShowLine,
+}: PostCallSummaryPanelProps) {
   const effectiveState = state === 'available' && !summary ? 'unavailable' : state
   const stateBadge = STATE_BADGES[effectiveState]
 
@@ -85,11 +94,23 @@ export function PostCallSummaryPanel({ state, summary }: PostCallSummaryPanelPro
                 <p className="action-summary__empty">No complaints on this call.</p>
               ) : (
                 <ul className="action-summary__issues">
-                  {summary.complaints.map((complaint) => (
+                  {summary.complaints.map((complaint) => {
+                    const lineId = complaintLines[complaint.category]
+                    return (
                     <li key={complaint.category}>
                       <div className="list-card__meta">
                         <strong>{complaint.category}</strong>
                         <ComplaintStatusBadge status={complaint.status} />
+                        {lineId && onShowLine && (
+                          <button
+                            type="button"
+                            className="text-link action-summary__show-line"
+                            aria-label={`Show where ${complaint.category} was raised in the transcript`}
+                            onClick={() => onShowLine(lineId)}
+                          >
+                            Show in transcript
+                          </button>
+                        )}
                       </div>
                       <p>{complaint.description}</p>
                       {complaint.evidence && (
@@ -100,7 +121,8 @@ export function PostCallSummaryPanel({ state, summary }: PostCallSummaryPanelPro
                         </p>
                       )}
                     </li>
-                  ))}
+                    )
+                  })}
                 </ul>
               )}
             </section>
