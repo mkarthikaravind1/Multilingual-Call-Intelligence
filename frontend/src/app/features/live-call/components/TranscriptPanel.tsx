@@ -4,6 +4,7 @@ import { humanizeLabel } from '../../../format/text'
 import { formatElapsedSeconds } from '../../../format/time'
 import { lineToneKey } from '../../../format/tone'
 import { useTranscriptFollow } from '../hooks/useTranscriptFollow'
+import { SPEAKER_LABELS, isKeyMoment, speakerKind } from '../transcriptLines'
 import { ToneTimeline } from './ToneTimeline'
 
 import type {
@@ -24,25 +25,6 @@ type TranscriptPanelProps = {
   mode?: TranscriptMode
 }
 
-function roleLabel(role: string) {
-  const normalized =
-    role.toUpperCase()
-
-  if (normalized.includes('ICR')) {
-    return 'ICR'
-  }
-
-  if (
-    normalized.includes(
-      'CUSTOMER',
-    )
-  ) {
-    return 'Customer'
-  }
-
-  return role || 'Unknown speaker'
-}
-
 type TranscriptTurnProps = {
   turn: TranscriptTurnViewModel
   isLatest: boolean
@@ -57,11 +39,13 @@ const TranscriptTurn = memo(function TranscriptTurn({
   isNew,
 }: TranscriptTurnProps) {
   const tone = lineToneKey(turn.sentiment)
-  const speaker = roleLabel(turn.speakerRole)
+  const kind = speakerKind(turn.speakerRole)
+  // Each cue has one job: position and label say who spoke, the amber
+  // edge says it matters, and the tone is a small dot with its name.
   const className = [
     'live-call__turn',
-    `live-call__turn--${speaker.toLowerCase()}`,
-    tone ? `live-call__turn--tone-${tone}` : '',
+    `live-call__turn--${kind}`,
+    isKeyMoment(turn) ? 'live-call__turn--key' : '',
     isLatest ? 'live-call__turn--latest' : '',
     isNew ? 'live-call__turn--new' : '',
   ]
@@ -72,7 +56,7 @@ const TranscriptTurn = memo(function TranscriptTurn({
     <article className={className} data-utterance-id={turn.utteranceId}>
       <div className="live-call__turn-meta">
         <span className="live-call__speaker">
-          {speaker}
+          {SPEAKER_LABELS[kind]}
         </span>
 
         {isLatest && (
@@ -134,14 +118,19 @@ export function TranscriptPanel({
   const isLive = mode === 'live'
 
   // Lines already there when the panel opened don't fade in; later ones do.
-  const [initialIds] = useState(
+  const [initialIds, setInitialIds] = useState(
     () => new Set(transcript.map((turn) => turn.utteranceId)),
   )
   const [showAll, setShowAll] = useState(false)
+  const [keyMomentsOnly, setKeyMomentsOnly] = useState(false)
+
+  const keyMoments = useMemo(() => transcript.filter(isKeyMoment), [transcript])
+  const shown = keyMomentsOnly ? keyMoments : transcript
+  const newestId = transcript.at(-1)?.utteranceId ?? null
 
   const ordered = useMemo(
-    () => (isLive ? [...transcript].reverse() : transcript),
-    [isLive, transcript],
+    () => (isLive ? [...shown].reverse() : shown),
+    [isLive, shown],
   )
 
   const hiddenCount =
@@ -157,6 +146,13 @@ export function TranscriptPanel({
   const listRef = useRef<HTMLDivElement | null>(null)
   const { onScroll, unseenCount, jumpToLatest } = useTranscriptFollow(listRef, rowIds, isLive)
 
+  const toggleKeyMoments = (checked: boolean) => {
+    setKeyMomentsOnly(checked)
+    // Lines brought back by the switch are not new; don't fade them in.
+    setInitialIds(new Set(transcript.map((turn) => turn.utteranceId)))
+    jumpToLatest()
+  }
+
   return (
     <section className="panel live-call__transcript-panel">
       <div className="live-call__section-heading">
@@ -168,9 +164,24 @@ export function TranscriptPanel({
           <h4>Conversation</h4>
         </div>
 
-        <span className="live-call__count-badge">
-          {transcript.length} turns
-        </span>
+        <div className="live-call__transcript-tools">
+          {transcript.length > 0 && (
+            <label className="live-call__key-filter">
+              <input
+                type="checkbox"
+                checked={keyMomentsOnly}
+                onChange={(event) => toggleKeyMoments(event.target.checked)}
+              />
+              Key moments only ({keyMoments.length})
+            </label>
+          )}
+
+          <span className="live-call__count-badge">
+            {keyMomentsOnly
+              ? `${shown.length} of ${transcript.length} turns`
+              : `${transcript.length} turns`}
+          </span>
+        </div>
       </div>
 
       {transcript.length === 0 ? (
@@ -208,11 +219,19 @@ export function TranscriptPanel({
             ref={listRef}
             onScroll={onScroll}
           >
+            {rows.length === 0 && (
+              <p className="live-call__compact-empty">
+                No key moments yet: no complaint or unhappy tone from the customer.
+              </p>
+            )}
+
             {rows.map((turn, index) => (
               <TranscriptTurn
                 key={turn.utteranceId}
                 turn={turn}
-                isLatest={isLive && index === 0}
+                // With the switch on, the top line is only "Latest" if it
+                // really is the newest line of the call.
+                isLatest={isLive && index === 0 && turn.utteranceId === newestId}
                 isNew={isLive && !initialIds.has(turn.utteranceId)}
               />
             ))}

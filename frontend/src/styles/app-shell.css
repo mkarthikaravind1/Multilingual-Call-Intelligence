@@ -1031,10 +1031,10 @@
   align-self: center;
 }
 
-/* The line just spoken: lifted so the eye lands on it first. */
+/* The line just spoken: ringed and lifted so the eye lands on it first,
+   keeping its speaker or key-moment colours. */
 .live-call__turn--latest {
-  background: var(--color-bg-elevated);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 0 0 2px var(--color-accent), var(--shadow-card);
 }
 
 .live-call__turn--latest p {
@@ -1082,14 +1082,73 @@
   background: var(--color-surface);
 }
 
+/* Who spoke: the customer sits left on a blue tint, the ICR is indented
+   right on white, and an unattributed line sits in the middle, dashed, so
+   the screen never claims a speaker it does not know. */
 .live-call__turn--customer {
-  border-left:
-    4px solid var(--color-accent);
+  margin-right: 12%;
+  border-color: #cfe0f7;
+  background: var(--color-accent-soft);
 }
 
 .live-call__turn--icr {
-  border-left:
-    4px solid var(--color-primary);
+  margin-left: 12%;
+  background: var(--color-bg-elevated);
+}
+
+.live-call__turn--unknown {
+  margin: 0 6%;
+  border-style: dashed;
+}
+
+.live-call__turn--customer .live-call__speaker {
+  color: var(--color-accent);
+}
+
+.live-call__turn--unknown .live-call__speaker {
+  color: var(--color-text-muted);
+}
+
+/* A key moment (the customer complains or sounds unhappy): an amber tint
+   and a thick amber edge, the only thing on a line that uses amber. */
+.live-call__turn--key {
+  border-color: #f2d49b;
+  border-left: 4px solid var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+@media (max-width: 720px) {
+  .live-call__turn--customer,
+  .live-call__turn--icr,
+  .live-call__turn--unknown {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
+.live-call__transcript-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.live-call__key-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.live-call__key-filter input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-warning);
 }
 
 .live-call__turn-meta {
@@ -3424,25 +3483,16 @@
 }
 
 .tone-dot--positive,
-.live-call__turn--tone-positive,
 .tone-timeline__bar--positive { --tone-color: var(--tone-positive); }
 .tone-dot--neutral,
-.live-call__turn--tone-neutral,
 .tone-timeline__bar--neutral { --tone-color: var(--tone-neutral); }
 .tone-dot--negative,
-.live-call__turn--tone-negative,
 .tone-timeline__bar--negative { --tone-color: var(--tone-negative); }
 .tone-dot--frustrated,
-.live-call__turn--tone-frustrated,
 .tone-timeline__bar--frustrated { --tone-color: var(--tone-frustrated); }
 .tone-dot--escalating,
-.live-call__turn--tone-escalating,
 .tone-timeline__bar--escalating { --tone-color: var(--tone-escalating); }
 
-/* A rated line's left edge takes its tone's colour. */
-.live-call__turn[class*='live-call__turn--tone-'] {
-  border-left: 4px solid var(--tone-color);
-}
 
 .live-call__turn-tone {
   display: inline-flex;
