@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { toUserErrorMessage } from '../api/errors'
@@ -12,10 +12,19 @@ import { CallHeader } from '../features/live-call/components/CallHeader'
 import { ClickToCallForm } from '../features/live-call/components/ClickToCallForm'
 import { AlertsPanel } from '../features/live-call/components/AlertsPanel'
 import { ComplaintPanel } from '../features/live-call/components/ComplaintPanel'
-import { NextQuestionPanel } from '../features/live-call/components/NextQuestionPanel'
+import {
+  NextQuestionPanel,
+  type NextQuestionControl,
+} from '../features/live-call/components/NextQuestionPanel'
 import { RecordingPanel } from '../features/live-call/components/RecordingPanel'
 import { ServiceEstimatePanel } from '../features/live-call/components/ServiceEstimatePanel'
-import { TranscriptPanel } from '../features/live-call/components/TranscriptPanel'
+import { ShortcutHelp } from '../features/live-call/components/ShortcutHelp'
+import {
+  TranscriptPanel,
+  type TranscriptControl,
+} from '../features/live-call/components/TranscriptPanel'
+import { useLiveShortcuts, useShortcutSetting } from '../features/live-call/hooks/useLiveShortcuts'
+import type { LiveShortcut } from '../features/live-call/liveShortcuts'
 import { useLiveCall } from '../features/live-call/hooks/useLiveCall'
 import { LIVE_SESSION_PARAM, isCallDetailsView } from '../features/live-call/liveCallMode'
 import { TestAudioPanel } from '../features/test-audio/components/TestAudioPanel'
@@ -45,6 +54,37 @@ export function LiveCallPage() {
 
   const liveCall = useLiveCall(callId || null)
   const isCallActive = liveCall.call?.status.toLowerCase() === 'active'
+
+  // Keyboard shortcuts (H, A, S, Home, ?), only once a call is open.
+  const questionsRef = useRef<NextQuestionControl | null>(null)
+  const transcriptRef = useRef<TranscriptControl | null>(null)
+  const [shortcutsEnabled, setShortcutsEnabled] = useShortcutSetting()
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const closeShortcuts = useCallback(() => setShowShortcuts(false), [])
+  const handleShortcut = (shortcut: LiveShortcut) => {
+    if (!liveCall.call) return
+    switch (shortcut) {
+      case 'hold':
+        // Exactly as the button allows it.
+        if (isCallActive && !liveCall.isChangingHold && !liveCall.isCompleting) {
+          void liveCall.setOnHold(liveCall.call.phase !== 'on_hold')
+        }
+        break
+      case 'accept':
+        questionsRef.current?.chooseTop('accepted')
+        break
+      case 'skip':
+        questionsRef.current?.chooseTop('skipped')
+        break
+      case 'newest':
+        transcriptRef.current?.jumpToLatest()
+        break
+      case 'help':
+        setShowShortcuts((open) => !open)
+        break
+    }
+  }
+  useLiveShortcuts(handleShortcut, shortcutsEnabled && Boolean(callId))
 
   // Who the call is with, for the header: the call's customer record. Read
   // when the call opens and again when it ends (it may be identified late).
@@ -264,6 +304,24 @@ export function LiveCallPage() {
 
       {callId && liveCall.call && (
         <>
+          <div className="shortcut-help__opener">
+            <button
+              type="button"
+              className="text-link shortcut-help__link"
+              aria-expanded={showShortcuts}
+              onClick={() => setShowShortcuts((open) => !open)}
+            >
+              Keyboard shortcuts{shortcutsEnabled ? ' (?)' : ': off'}
+            </button>
+          </div>
+          {showShortcuts && (
+            <ShortcutHelp
+              onClose={closeShortcuts}
+              enabled={shortcutsEnabled}
+              onEnabledChange={setShortcutsEnabled}
+            />
+          )}
+
           {/* Laid out by urgency: the transcript gets the wide column; what
               needs acting on now (alerts, escalation, the next question)
               sits beside its top, and on a narrow screen above it. */}
@@ -272,6 +330,7 @@ export function LiveCallPage() {
               <TranscriptPanel
                 // A new call starts afresh: no fade-ins or read-outs carried over.
                 key={callId}
+                controlRef={transcriptRef}
                 transcript={liveCall.transcript}
                 mode="live"
                 liveActivity={
@@ -308,6 +367,7 @@ export function LiveCallPage() {
                 callId={callId}
                 isCallActive={isCallActive}
                 isReady={liveCall.analysis !== null}
+                controlRef={questionsRef}
               />
             </div>
 

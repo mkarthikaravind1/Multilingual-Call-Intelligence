@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react'
 
 import { findFreshQuestions } from '../questionFreshness'
 import { callRestService } from '../services/callRestService'
@@ -21,6 +21,12 @@ type NextQuestionPanelProps = {
   // Whether the call's analysis has loaded. The first loaded list is the
   // starting point, so opening a call midway marks nothing as new.
   isReady?: boolean
+  // For keyboard shortcuts: accept or skip the question shown first.
+  controlRef?: Ref<NextQuestionControl>
+}
+
+export type NextQuestionControl = {
+  chooseTop: (outcome: QuestionOutcomeChoice) => void
 }
 
 type FreshTracking = {
@@ -39,6 +45,7 @@ export function NextQuestionPanel({
   callId,
   isCallActive = false,
   isReady = true,
+  controlRef,
 }: NextQuestionPanelProps) {
   // What was chosen for each question of this call, by its text.
   const [outcomes, setOutcomes] = useState<Record<string, QuestionOutcomeChoice>>({})
@@ -135,6 +142,18 @@ export function NextQuestionPanel({
       setSaving(null)
     }
   }
+
+  // The same as clicking the top question's button: the one on screen,
+  // even while the list is held. Nothing while a choice is being saved, or
+  // when that question already has this choice.
+  useImperativeHandle(controlRef, () => ({
+    chooseTop: (outcome) => {
+      const top = listed[0]
+      if (!top || !callId || !isCallActive || saving !== null) return
+      if (outcomes[top.question] === outcome) return
+      void choose(top, outcome)
+    },
+  }))
 
   return (
     <section

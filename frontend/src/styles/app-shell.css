@@ -4540,3 +4540,93 @@
   border: 0;
   box-shadow: none;
 }
+
+/* Live screen keyboard shortcuts: the link that opens the list, and the
+   list itself, a small non-modal card in the corner so the call stays in
+   view behind it. */
+.shortcut-help__opener {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2);
+}
+
+.shortcut-help__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shortcut-help__link:hover {
+  text-decoration: underline;
+}
+
+.shortcut-help {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 40;
+  width: min(340px, calc(100vw - 2 * var(--space-5)));
+  box-shadow: var(--shadow-soft);
+}
+
+.shortcut-help__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.shortcut-help__heading h4 {
+  margin: 0;
+}
+
+.shortcut-help__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.shortcut-help__row {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.shortcut-help__row dt,
+.shortcut-help__row dd {
+  margin: 0;
+}
+
+.shortcut-help__row dd {
+  color: var(--color-text);
+  font-size: 0.86rem;
+}
+
+.shortcut-help kbd {
+  display: inline-block;
+  min-width: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.shortcut-help__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: 0.86rem;
+  font-weight: 600;
+}

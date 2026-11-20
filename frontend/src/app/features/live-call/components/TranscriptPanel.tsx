@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 
 import { humanizeLabel } from '../../../format/text'
 import { formatElapsedSeconds } from '../../../format/time'
@@ -37,6 +37,12 @@ type TranscriptPanelProps = {
   // Scroll to this line and flash it. A new `nonce` repeats the jump, so
   // asking for the same line twice still works.
   focusRequest?: LineFocusRequest | null
+  // For keyboard shortcuts: jump to the newest line.
+  controlRef?: Ref<TranscriptControl>
+}
+
+export type TranscriptControl = {
+  jumpToLatest: () => void
 }
 
 export type LineFocusRequest = {
@@ -269,6 +275,7 @@ export function TranscriptPanel({
   mode = 'review',
   liveActivity = null,
   focusRequest = null,
+  controlRef,
 }: TranscriptPanelProps) {
   const isLive = mode === 'live'
 
@@ -319,6 +326,7 @@ export function TranscriptPanel({
 
   const listRef = useRef<HTMLDivElement | null>(null)
   const { onScroll, unseenCount, jumpToLatest } = useTranscriptFollow(listRef, rowIds, isLive)
+  useImperativeHandle(controlRef, () => ({ jumpToLatest }), [jumpToLatest])
 
   // Once the line is rendered: scroll the page and the list to it, flash it,
   // and move focus there so a screen reader reads it.
