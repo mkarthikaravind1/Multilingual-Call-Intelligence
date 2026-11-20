@@ -4002,6 +4002,43 @@
   opacity: 0.6;
 }
 
+/* A question shown for the first time: a soft amber wash that fades out,
+   plus a "New" tag while the mark lasts. Only colour changes, so the list
+   never moves under the pointer. */
+.question-list__item--new {
+  margin: 0 calc(-1 * var(--space-2));
+  padding-right: var(--space-2);
+  padding-left: var(--space-2);
+  border-radius: var(--radius-md);
+  animation: question-new 6s ease-out;
+}
+
+@keyframes question-new {
+  from,
+  30% {
+    background: var(--color-warning-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+.question-list__new-tag {
+  margin-right: var(--space-2);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .question-list__item--new {
+    animation: none;
+  }
+}
+
 .question-list__rank {
   flex: 0 0 26px;
   height: 26px;

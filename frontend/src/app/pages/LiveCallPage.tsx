@@ -305,6 +305,7 @@ export function LiveCallPage() {
                 suggestions={liveCall.analysis?.questionSuggestions ?? []}
                 callId={callId}
                 isCallActive={isCallActive}
+                isReady={liveCall.analysis !== null}
               />
             </div>
 

@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 
+import { findFreshQuestions } from '../questionFreshness'
 import { callRestService } from '../services/callRestService'
 import type { QuestionOutcomeChoice } from '../types/dto'
 import type {
   QuestionSuggestionViewModel,
 } from '../types/view-models'
+
+// How long a question just shown for the first time stays marked "New".
+const FRESH_MARK_MS = 6000
 
 type NextQuestionPanelProps = {
   // The suggested questions, the most relevant first.
@@ -14,6 +18,19 @@ type NextQuestionPanelProps = {
   // while the call is live.
   callId?: string
   isCallActive?: boolean
+  // Whether the call's analysis has loaded. The first loaded list is the
+  // starting point, so opening a call midway marks nothing as new.
+  isReady?: boolean
+}
+
+type FreshTracking = {
+  callId: string | undefined
+  // The list last compared, so a re-render with the same list does nothing.
+  shownKey: string | null
+  seen: Set<string> | null
+  fresh: string[]
+  // Bumped each time new questions are marked, to restart the timer.
+  stamp: number
 }
 
 export function NextQuestionPanel({
@@ -21,6 +38,7 @@ export function NextQuestionPanel({
   emptyMessage = 'No question to suggest yet.',
   callId,
   isCallActive = false,
+  isReady = true,
 }: NextQuestionPanelProps) {
   // What was chosen for each question of this call, by its text.
   const [outcomes, setOutcomes] = useState<Record<string, QuestionOutcomeChoice>>({})
@@ -32,9 +50,52 @@ export function NextQuestionPanel({
   const [held, setHeld] = useState<QuestionSuggestionViewModel[] | null>(null)
   const [showMore, setShowMore] = useState(false)
 
+  const [tracking, setTracking] = useState<FreshTracking>({
+    callId,
+    shownKey: null,
+    seen: null,
+    fresh: [],
+    stamp: 0,
+  })
+
   const listed = held ?? suggestions
   const visible = showMore ? listed : listed.slice(0, 1)
   const moreCount = listed.length - 1
+
+  // Compare what is on screen now with what was shown before. While the
+  // list is held it does not change, so a question is only marked new once
+  // it can actually be seen. (Adjusting state during render is React's
+  // pattern for deriving state from props.)
+  const shownTexts = listed.map((suggestion) => suggestion.question)
+  const shownKey = shownTexts.join('\n')
+  if (tracking.callId !== callId) {
+    setTracking({ callId, shownKey: null, seen: null, fresh: [], stamp: 0 })
+  } else if (isReady && shownKey !== tracking.shownKey) {
+    const { fresh, seen } = findFreshQuestions(tracking.seen, shownTexts)
+    setTracking({
+      callId,
+      shownKey,
+      seen,
+      fresh: fresh.length > 0 ? fresh : tracking.fresh,
+      stamp: fresh.length > 0 ? tracking.stamp + 1 : tracking.stamp,
+    })
+  }
+
+  const freshSet = new Set(tracking.fresh)
+  const freshFolded = showMore
+    ? 0
+    : listed.slice(1).filter((suggestion) => freshSet.has(suggestion.question)).length
+
+  useEffect(() => {
+    if (tracking.stamp === 0) return
+    const stamp = tracking.stamp
+    const timer = window.setTimeout(() => {
+      setTracking((current) =>
+        current.stamp === stamp ? { ...current, fresh: [] } : current,
+      )
+    }, FRESH_MARK_MS)
+    return () => window.clearTimeout(timer)
+  }, [tracking.stamp])
 
   useEffect(() => {
     if (!callId) return
@@ -100,9 +161,14 @@ export function NextQuestionPanel({
           <ol className="question-list">
             {visible.map((suggestion, index) => {
               const chosen = outcomes[suggestion.question] ?? null
+              const isFresh = freshSet.has(suggestion.question)
               return (
                 <li
-                  className={`question-list__item${chosen ? ' question-list__item--handled' : ''}`}
+                  className={[
+                    'question-list__item',
+                    chosen ? 'question-list__item--handled' : '',
+                    isFresh ? 'question-list__item--new' : '',
+                  ].filter(Boolean).join(' ')}
                   key={suggestion.question}
                 >
                   <span className="question-list__rank" aria-hidden="true">
@@ -122,6 +188,9 @@ export function NextQuestionPanel({
                     </div>
 
                     <p className="question-list__about">
+                      {isFresh && (
+                        <span className="question-list__new-tag">New</span>
+                      )}
                       <span className="live-call__turn-category">
                         {suggestion.targetCategory}
                       </span>
@@ -167,9 +236,9 @@ export function NextQuestionPanel({
             >
               {showMore
                 ? 'Show only the top question'
-                : moreCount === 1
+                : `${moreCount === 1
                   ? 'Show 1 more question'
-                  : `Show ${moreCount} more questions`}
+                  : `Show ${moreCount} more questions`}${freshFolded > 0 ? ` (${freshFolded} new)` : ''}`}
             </button>
           )}
           {saveError && (
