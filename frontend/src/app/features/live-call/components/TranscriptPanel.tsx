@@ -4,6 +4,7 @@ import { humanizeLabel } from '../../../format/text'
 import { formatElapsedSeconds } from '../../../format/time'
 import { lineToneKey } from '../../../format/tone'
 import { formatAiStatus } from '../adapters/toViewModel'
+import { isUnclearAudio, unclearAudioHint } from '../audioClarity'
 import { useTranscriptFollow } from '../hooks/useTranscriptFollow'
 import {
   lineLang,
@@ -110,6 +111,16 @@ const TranscriptTurn = memo(function TranscriptTurn({
             <span className="visually-hidden">
               {spokenLanguageNames(turn.languages)}
             </span>
+          </span>
+        )}
+
+        {/* Faint on purpose: a caution about the words, not an alarm. */}
+        {turn.confidence !== null && isUnclearAudio(turn.confidence) && (
+          <span
+            className="live-call__unclear-tag"
+            title={unclearAudioHint(turn.confidence)}
+          >
+            Unclear audio
           </span>
         )}
 

@@ -1175,6 +1175,19 @@
   color: var(--color-text-muted);
 }
 
+/* "Unclear audio": the speech-to-text was unsure of this line's words.
+   Outlined and muted so it reads as a caution, quieter than the tone and
+   key-moment colours. */
+.live-call__unclear-tag {
+  padding: 2px 7px;
+  border: 1px dashed var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: help;
+}
+
 .live-call__timestamp {
   margin-left: auto;
   color: var(--color-text-muted);
