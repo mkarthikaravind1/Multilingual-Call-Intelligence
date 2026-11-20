@@ -662,6 +662,8 @@
 }
 
 .live-call__call-status {
+  /* "Connected · 03:42": flex drops the spaces around the dot, so gap. */
+  gap: 6px;
   padding: 7px 11px;
   background: var(--color-surface-strong);
   color: var(--color-text-muted);
@@ -1582,7 +1584,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-call__connection--connected .live-call__connection-dot {
+  .live-call__connection--connected .live-call__connection-dot,
+  .live-call__activity-dot {
     animation: none;
   }
 }
@@ -2615,38 +2618,52 @@
   padding: var(--space-4);
 }
 
-.live-call__workspace-grid--live {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--space-3);
-  align-items: stretch;
-}
-
-.live-call__workspace-grid--live .live-call__side-column {
+/* Live workspace, laid out by urgency. Wide: the transcript takes the wide
+   left column; alerts, escalation and the next question sit beside its top,
+   complaints and the estimate below them. Narrow: the urgent column comes
+   first, then the transcript, then the rest. */
+.live-workspace {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "transcript urgent"
+    "transcript rest";
   gap: var(--space-3);
-  align-content: start;
+  align-items: start;
 }
 
-.live-call__workspace-grid--live .next-question-panel {
-  grid-column: 1 / -1;
+.live-workspace__transcript {
+  grid-area: transcript;
+  min-width: 0;
 }
 
-/* Size the escalation box to its content instead of its row neighbour. */
-.live-call__workspace-grid--live .escalation-card {
-  align-self: start;
+.live-workspace__urgent,
+.live-workspace__rest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
-.live-call__workspace-grid--live .panel {
+.live-workspace__urgent {
+  grid-area: urgent;
+}
+
+.live-workspace__rest {
+  grid-area: rest;
+}
+
+.live-workspace .panel {
   padding: var(--space-4);
 }
 
-.live-call__workspace-grid--live .live-call__section-heading {
+.live-workspace .live-call__section-heading {
   margin-bottom: var(--space-3);
 }
 
-.live-call__workspace-grid--live .live-call__section-heading h4,
-.live-call__workspace-grid--live .live-call__metric-title,
+.live-workspace .live-call__section-heading h4,
+.live-workspace .live-call__metric-title,
 .live-call__panel-title {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);
@@ -2655,35 +2672,118 @@
   letter-spacing: 0.01em;
 }
 
-.live-call__workspace-grid--live .live-call__transcript-panel {
+.live-workspace .live-call__transcript-panel {
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.live-call__workspace-grid--live .live-call__transcript-list {
-  min-height: 280px;
-  max-height: calc(100vh - 250px);
+/* The transcript fills the screen height; the page itself barely scrolls. */
+.live-workspace .live-call__transcript-list {
+  min-height: 320px;
+  max-height: max(320px, calc(100vh - 260px));
 }
 
-.live-call__workspace-grid--live .live-call__turn {
+.live-workspace .live-call__turn {
   padding: var(--space-3) var(--space-4);
 }
 
 @media (max-width: 1100px) {
-  .live-call__workspace-grid--live {
-    grid-template-columns: 1fr;
+  .live-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "urgent"
+      "transcript"
+      "rest";
+  }
+
+  .live-workspace .live-call__transcript-list {
+    max-height: 70vh;
   }
 }
 
 @media (max-width: 760px) {
-  .live-call__workspace-grid--live .live-call__side-column {
-    grid-template-columns: 1fr;
-  }
-
   .live-call__call-selector .live-call__header-status {
     margin-left: 0;
   }
+}
+
+/* Live header: who the call is with, then one status with the running
+   time, and the customer's tone. */
+.live-call__identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.live-call__customer {
+  color: var(--color-text);
+  font-size: 1.05rem;
+}
+
+.live-call__timer {
+  font-variant-numeric: tabular-nums;
+}
+
+.live-call__tone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--color-surface-strong);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.live-call__tone-chip strong {
+  color: var(--color-text);
+}
+
+/* Where the next line will appear: listening, transcribing, or on hold. */
+.live-call__activity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.live-call__activity-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-success);
+  animation: live-pulse 1.8s ease-out infinite;
+}
+
+.live-call__activity--hold {
+  border-style: solid;
+  border-color: #f2d49b;
+  background: #fdf3dc;
+  color: #8a5a00;
+}
+
+.live-call__empty-state .live-call__activity {
+  align-self: stretch;
+  margin-bottom: var(--space-2);
+}
+
+.question-list__more {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.85rem;
+  cursor: pointer;
 }
 
 /* Dashboard: call counts as one compact row ("Total calls: 17"). Each box is

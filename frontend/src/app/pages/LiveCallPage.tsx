@@ -15,12 +15,13 @@ import { ComplaintPanel } from '../features/live-call/components/ComplaintPanel'
 import { NextQuestionPanel } from '../features/live-call/components/NextQuestionPanel'
 import { RecordingPanel } from '../features/live-call/components/RecordingPanel'
 import { ServiceEstimatePanel } from '../features/live-call/components/ServiceEstimatePanel'
-import { ToneIndicator } from '../features/live-call/components/ToneIndicator'
 import { TranscriptPanel } from '../features/live-call/components/TranscriptPanel'
 import { useLiveCall } from '../features/live-call/hooks/useLiveCall'
 import { LIVE_SESSION_PARAM, isCallDetailsView } from '../features/live-call/liveCallMode'
 import { TestAudioPanel } from '../features/test-audio/components/TestAudioPanel'
 import { useTestAudioReplay } from '../features/test-audio/hooks/useTestAudioReplay'
+import { customerRestService } from '../features/customer/services/customerRestService'
+import type { CallCustomerDto } from '../features/customer/types/dto'
 
 function newestEscalation(
   ...candidates: (EscalationViewModel | null)[]
@@ -43,6 +44,27 @@ export function LiveCallPage() {
   const [savedEscalation, setSavedEscalation] = useState<EscalationViewModel | null>(null)
 
   const liveCall = useLiveCall(callId || null)
+  const isCallActive = liveCall.call?.status.toLowerCase() === 'active'
+
+  // Who the call is with, for the header: the call's customer record. Read
+  // when the call opens and again when it ends (it may be identified late).
+  const [customer, setCustomer] = useState<CallCustomerDto | null>(null)
+  useEffect(() => {
+    if (!callId) return
+    let cancelled = false
+    customerRestService
+      .getCallCustomer(callId)
+      .then((response) => {
+        if (!cancelled) setCustomer(response)
+      })
+      .catch(() => {
+        // The header falls back to "Customer not identified yet".
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [callId, isCallActive])
+  const shownCustomer = customer?.call_id === callId ? customer : null
 
   // Shows a call started on this page: a manual call or a test-audio call.
   const openLiveCall = useCallback(
@@ -142,8 +164,18 @@ export function LiveCallPage() {
           void liveCall.setOnHold(onHold)
         }}
         isChangingHold={liveCall.isChangingHold}
-        aiStatus={liveCall.analysis?.aiStatus ?? null}
         loggingStatuses={liveCall.analysis?.loggingStatuses ?? []}
+        sentiment={liveCall.analysis?.sentiment ?? null}
+        customer={
+          shownCustomer && {
+            name: shownCustomer.customer?.name ?? null,
+            number: shownCustomer.caller_number,
+            vehicle:
+              shownCustomer.vehicles.find(
+                (vehicle) => vehicle.vehicle_id === shownCustomer.selected_vehicle_id,
+              )?.registration_number ?? null,
+          }
+        }
       >
         {isDialling && (
           <ClickToCallForm
@@ -232,37 +264,29 @@ export function LiveCallPage() {
 
       {callId && liveCall.call && (
         <>
-          <div className="live-call__workspace-grid live-call__workspace-grid--live">
-            <div className="live-call__main-column">
+          {/* Laid out by urgency: the transcript gets the wide column; what
+              needs acting on now (alerts, escalation, the next question)
+              sits beside its top, and on a narrow screen above it. */}
+          <div className="live-workspace">
+            <div className="live-workspace__transcript">
               <TranscriptPanel
                 transcript={liveCall.transcript}
                 mode="live"
+                liveActivity={
+                  isCallActive
+                    ? {
+                        onHold: liveCall.call.phase === 'on_hold',
+                        aiStatus: liveCall.analysis?.aiStatus ?? null,
+                      }
+                    : null
+                }
               />
             </div>
 
-            <aside className="live-call__side-column">
+            <div className="live-workspace__urgent">
               <AlertsPanel
                 alerts={liveCall.analysis?.alerts ?? []}
-                isCallActive={liveCall.call.status.toLowerCase() === 'active'}
-              />
-
-              <NextQuestionPanel
-                suggestions={liveCall.analysis?.questionSuggestions ?? []}
-                callId={callId}
-                isCallActive={liveCall.call.status.toLowerCase() === 'active'}
-              />
-
-              <ComplaintPanel
-                complaints={
-                  liveCall.analysis?.complaints ?? []
-                }
-              />
-
-              <ToneIndicator
-                sentiment={
-                  liveCall.analysis?.sentiment ?? null
-                }
-                compact
+                isCallActive={isCallActive}
               />
 
               <EscalationCard
@@ -271,15 +295,25 @@ export function LiveCallPage() {
                   liveCall.analysis?.escalation ?? null,
                   savedEscalation?.callId === callId ? savedEscalation : null,
                 )}
-                isCallActive={liveCall.call.status.toLowerCase() === 'active'}
+                isCallActive={isCallActive}
                 canManage={canManageEscalations}
                 compact
                 onUpdated={setSavedEscalation}
               />
 
-              {canManageEscalations && liveCall.call.status.toLowerCase() !== 'active' && (
-                <RecordingPanel key={`recording-${callId}`} callId={callId} />
-              )}
+              <NextQuestionPanel
+                suggestions={liveCall.analysis?.questionSuggestions ?? []}
+                callId={callId}
+                isCallActive={isCallActive}
+              />
+            </div>
+
+            <div className="live-workspace__rest">
+              <ComplaintPanel
+                complaints={
+                  liveCall.analysis?.complaints ?? []
+                }
+              />
 
               <section className="panel">
                 <h4 className="live-call__panel-title">Service estimate</h4>
@@ -288,7 +322,11 @@ export function LiveCallPage() {
                   showTitle={false}
                 />
               </section>
-            </aside>
+
+              {canManageEscalations && !isCallActive && (
+                <RecordingPanel key={`recording-${callId}`} callId={callId} />
+              )}
+            </div>
           </div>
         </>
       )}

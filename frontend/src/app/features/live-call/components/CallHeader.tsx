@@ -1,7 +1,12 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+
+import { humanizeLabel } from '../../../format/text'
+import { formatCallDuration, formatElapsedSeconds } from '../../../format/time'
+import { lineToneKey } from '../../../format/tone'
 
 import type {
   CallMetadataViewModel,
+  SentimentViewModel,
 } from '../types/view-models'
 
 import type {
@@ -9,7 +14,6 @@ import type {
 } from '../services/liveCallSocket'
 
 import {
-  formatAiStatus,
   formatCallDirection,
   formatCallPhase,
   formatLoggingStatus,
@@ -31,12 +35,42 @@ type CallHeaderProps = {
   // Put the call on hold (true) or take it off hold.
   onSetHold?: (onHold: boolean) => void
   isChangingHold?: boolean
-  // What the AI is doing with the call right now, and where its record
-  // stands; shown beside the call's own status.
-  aiStatus?: string | null
+  // Where the call's record stands; shown once the call is over. (What the
+  // AI is doing now is shown in the transcript, where the next line lands.)
   loggingStatuses?: string[]
+  // Who the call is with, when known (from the call's customer record).
+  customer?: CallCustomerLabel | null
+  // The customer's tone so far; one chip in the header.
+  sentiment?: SentimentViewModel | null
   // Extra controls shown in the same box (e.g. test audio).
   children?: ReactNode
+}
+
+export type CallCustomerLabel = {
+  name: string | null
+  number: string | null
+  vehicle: string | null
+}
+
+// Time on the call, ticking each second while it is live.
+function CallTimer({ startTime, endTime }: { startTime: number; endTime: number | null }) {
+  const [now, setNow] = useState(() => Date.now() / 1000)
+
+  useEffect(() => {
+    if (endTime != null) return
+    const id = window.setInterval(() => setNow(Date.now() / 1000), 1000)
+    return () => window.clearInterval(id)
+  }, [endTime])
+
+  const text =
+    endTime != null
+      ? formatCallDuration(startTime, endTime)
+      : formatElapsedSeconds(Math.max(0, now - startTime))
+  return (
+    <span className="live-call__timer" title="Time on the call">
+      {text}
+    </span>
+  )
 }
 
 export function CallHeader({
@@ -50,8 +84,9 @@ export function CallHeader({
   onCompleteCall,
   onSetHold,
   isChangingHold = false,
-  aiStatus = null,
   loggingStatuses = [],
+  customer = null,
+  sentiment = null,
   children,
 }: CallHeaderProps) {
   const isActive = call?.status.toLowerCase() === 'active'
@@ -125,8 +160,22 @@ export function CallHeader({
           </button>
         )}
 
+        {call && (
+          <div className="live-call__identity">
+            <strong className="live-call__customer">
+              {customer?.name ?? customer?.number ?? call.customerName ?? call.callerNumber ??
+                'Customer not identified yet'}
+            </strong>
+            {(customer?.vehicle ?? call.vehicleRegistration) && (
+              <span className="post-call__vehicle">
+                {customer?.vehicle ?? call.vehicleRegistration}
+              </span>
+            )}
+            {takenBy && <span className="live-call__taken-by">{takenBy}</span>}
+          </div>
+        )}
+
         <div className="live-call__header-status">
-          {takenBy && <span className="live-call__taken-by">{takenBy}</span>}
           {call && (
             <span
               className={`live-call__call-status live-call__call-status--${
@@ -135,33 +184,42 @@ export function CallHeader({
               title="Call status"
             >
               {formatCallPhase(call.phase, call.status)}
+              <span aria-hidden="true"> · </span>
+              <CallTimer startTime={call.startTime} endTime={call.endTime} />
             </span>
           )}
-          {aiStatus && (
+          {sentiment && (
             <span
-              className={`live-call__ai-status live-call__ai-status--${aiStatus}`}
-              title="What the AI is doing now"
+              className="live-call__tone-chip"
+              title={`${Math.round(sentiment.confidence * 100)}% sure${
+                sentiment.evidence ? `: ${sentiment.evidence}` : ''
+              }`}
             >
-              <span className="live-call__ai-status-dot" aria-hidden="true" />
-              AI: {formatAiStatus(aiStatus)}
+              Customer tone
+              <span
+                className={`tone-dot tone-dot--${lineToneKey(sentiment.label) ?? 'neutral'}`}
+                aria-hidden="true"
+              />
+              <strong>{humanizeLabel(sentiment.label)}</strong>
             </span>
           )}
-          {loggingStatuses.map((status) => (
-            <span
-              key={status}
-              className={`live-call__logging-status live-call__logging-status--${status}`}
-              title="Call record"
-            >
-              {formatLoggingStatus(status)}
-            </span>
-          ))}
-
-          <ConnectionStatus
-            status={connectionStatus}
-          />
+          {/* Record-keeping chips matter once the call is over, not during it. */}
+          {!isActive &&
+            loggingStatuses.map((status) => (
+              <span
+                key={status}
+                className={`live-call__logging-status live-call__logging-status--${status}`}
+                title="Call record"
+              >
+                {formatLoggingStatus(status)}
+              </span>
+            ))}
+          {/* The connection is only worth a chip when something is wrong. */}
+          {isActive && connectionStatus !== 'connected' && (
+            <ConnectionStatus status={connectionStatus} />
+          )}
         </div>
       </div>
-
       {children}
     </section>
   )

@@ -18,7 +18,7 @@ type NextQuestionPanelProps = {
 
 export function NextQuestionPanel({
   suggestions,
-  emptyMessage = 'No next-question suggestion has been returned yet.',
+  emptyMessage = 'No question to suggest yet.',
   callId,
   isCallActive = false,
 }: NextQuestionPanelProps) {
@@ -27,6 +27,14 @@ export function NextQuestionPanel({
   // The question whose choice is being saved.
   const [saving, setSaving] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // While the pointer or keyboard is in the panel, the list holds still:
+  // a re-ranking must never move a question out from under a click.
+  const [held, setHeld] = useState<QuestionSuggestionViewModel[] | null>(null)
+  const [showMore, setShowMore] = useState(false)
+
+  const listed = held ?? suggestions
+  const visible = showMore ? listed : listed.slice(0, 1)
+  const moreCount = listed.length - 1
 
   useEffect(() => {
     if (!callId) return
@@ -68,22 +76,29 @@ export function NextQuestionPanel({
   }
 
   return (
-    <section className="panel panel--highlight next-question-panel">
+    <section
+      className="panel panel--highlight next-question-panel"
+      onPointerEnter={() => setHeld(suggestions)}
+      onPointerLeave={() => setHeld(null)}
+      onFocus={() => setHeld((current) => current ?? suggestions)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setHeld(null)
+        }
+      }}
+    >
       <p className="panel__label">
-        Next-question engine
+        Suggested questions
       </p>
 
       <h4 className="live-call__metric-title">
-        {suggestions.length > 1 ? 'Suggested questions' : 'Suggested question'}
+        Ask next
       </h4>
 
-      {suggestions.length > 0 ? (
+      {listed.length > 0 ? (
         <>
-          {suggestions.length > 1 && (
-            <p className="customer-panel__muted">Most relevant first.</p>
-          )}
           <ol className="question-list">
-            {suggestions.map((suggestion, index) => {
+            {visible.map((suggestion, index) => {
               const chosen = outcomes[suggestion.question] ?? null
               return (
                 <li
@@ -143,6 +158,20 @@ export function NextQuestionPanel({
               )
             })}
           </ol>
+          {moreCount > 0 && (
+            <button
+              type="button"
+              className="text-link question-list__more"
+              aria-expanded={showMore}
+              onClick={() => setShowMore((current) => !current)}
+            >
+              {showMore
+                ? 'Show only the top question'
+                : moreCount === 1
+                  ? 'Show 1 more question'
+                  : `Show ${moreCount} more questions`}
+            </button>
+          )}
           {saveError && (
             <p className="review-form__error" role="alert">
               {saveError}

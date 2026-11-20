@@ -16,11 +16,11 @@ export function ComplaintPanel({
       <div className="live-call__section-heading">
         <div>
           <p className="panel__label">
-            Complaint intelligence
+            Live complaints
           </p>
 
           <h4>
-            Complaints recorded
+            Complaints so far
           </h4>
         </div>
 

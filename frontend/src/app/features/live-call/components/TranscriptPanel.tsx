@@ -3,6 +3,7 @@ import { memo, useMemo, useRef, useState } from 'react'
 import { humanizeLabel } from '../../../format/text'
 import { formatElapsedSeconds } from '../../../format/time'
 import { lineToneKey } from '../../../format/tone'
+import { formatAiStatus } from '../adapters/toViewModel'
 import { useTranscriptFollow } from '../hooks/useTranscriptFollow'
 import { SPEAKER_LABELS, isKeyMoment, speakerKind } from '../transcriptLines'
 import { ToneTimeline } from './ToneTimeline'
@@ -23,6 +24,33 @@ type TranscriptPanelProps = {
   // In spoken order, oldest first.
   transcript: TranscriptTurnViewModel[]
   mode?: TranscriptMode
+  // Live mode, while the call is on: what is happening where the next
+  // line will appear. null once the call has ended.
+  liveActivity?: LiveActivity | null
+}
+
+export type LiveActivity = {
+  onHold: boolean
+  // What the AI is doing now ("transcribing", ...); null: just listening.
+  aiStatus: string | null
+}
+
+function LiveActivitySlot({ activity }: { activity: LiveActivity }) {
+  if (activity.onHold) {
+    return (
+      <div className="live-call__activity live-call__activity--hold">
+        On hold: nothing is transcribed until the call is resumed.
+      </div>
+    )
+  }
+  return (
+    <div className="live-call__activity">
+      <span className="live-call__activity-dot" aria-hidden="true" />
+      {activity.aiStatus && activity.aiStatus !== 'listening'
+        ? `${formatAiStatus(activity.aiStatus)}…`
+        : 'Listening…'}
+    </div>
+  )
 }
 
 type TranscriptTurnProps = {
@@ -114,6 +142,7 @@ const TranscriptTurn = memo(function TranscriptTurn({
 export function TranscriptPanel({
   transcript,
   mode = 'review',
+  liveActivity = null,
 }: TranscriptPanelProps) {
   const isLive = mode === 'live'
 
@@ -178,27 +207,27 @@ export function TranscriptPanel({
 
           <span className="live-call__count-badge">
             {keyMomentsOnly
-              ? `${shown.length} of ${transcript.length} turns`
-              : `${transcript.length} turns`}
+              ? `${shown.length} of ${transcript.length} lines`
+              : transcript.length === 1
+                ? '1 line'
+                : `${transcript.length} lines`}
           </span>
         </div>
       </div>
 
       {transcript.length === 0 ? (
         <div className="live-call__empty-state">
+          {isLive && liveActivity && <LiveActivitySlot activity={liveActivity} />}
           <strong>
-            No transcript turns yet
+            {isLive ? 'No lines yet' : 'No speech was recorded on this call'}
           </strong>
 
-          <span>
-            Finalized utterances received
-            by the backend will appear
-            here.
-          </span>
+          {isLive && <span>Lines appear here as people speak, newest on top.</span>}
         </div>
       ) : (
         <>
-        <ToneTimeline transcript={transcript} />
+        {/* Live, the tone sits in the call header; the strip is for review. */}
+        {!isLive && <ToneTimeline transcript={transcript} />}
         <div className="live-call__transcript-frame">
           {unseenCount > 0 && (
             <button
@@ -219,6 +248,8 @@ export function TranscriptPanel({
             ref={listRef}
             onScroll={onScroll}
           >
+            {isLive && liveActivity && <LiveActivitySlot activity={liveActivity} />}
+
             {rows.length === 0 && (
               <p className="live-call__compact-empty">
                 No key moments yet: no complaint or unhappy tone from the customer.
