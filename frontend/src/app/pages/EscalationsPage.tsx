@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../api/errors'
 import { StatePanel } from '../components/StatePanel'
@@ -76,8 +77,14 @@ function toFilters(dates: DateRanges): EscalationQueueFilters {
   }
 }
 
+// A link may open a view directly (the dashboard's tile: ?view=open).
+function viewFromLink(value: string | null): QueueView {
+  return VIEWS.some((item) => item.value === value) ? (value as QueueView) : 'all'
+}
+
 export function EscalationsPage() {
-  const [view, setView] = useState<QueueView>('all')
+  const [searchParams] = useSearchParams()
+  const [view, setView] = useState<QueueView>(() => viewFromLink(searchParams.get('view')))
   const [dates, setDates] = useState<DateRanges>(NO_DATES)
   const [escalations, setEscalations] = useState<EscalationViewModel[]>([])
   const [stats, setStats] = useState<EscalationStatsDto | null>(null)

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../api/errors'
 import { StatePanel } from '../components/StatePanel'
@@ -121,7 +121,11 @@ function hasFilters(filters: LiveCallsFilters) {
 // urgent first) and pages them, and the totals cover every call.
 export function LiveCallsPage() {
   const directory = useCallDirectory()
-  const [filters, setFilters] = useState<LiveCallsFilters>(NO_FILTERS)
+  const [searchParams] = useSearchParams()
+  // A link may start with "only calls with an alert" (the dashboard's tile: ?alerts=1).
+  const [filters, setFilters] = useState<LiveCallsFilters>(() =>
+    searchParams.get('alerts') === '1' ? { alertsOnly: true } : NO_FILTERS,
+  )
   const [offset, setOffset] = useState(0)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   // Only the latest request's answer is shown: an earlier one can arrive

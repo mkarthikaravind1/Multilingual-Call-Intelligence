@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '../api/errors'
 import { RecordTime } from '../components/RecordTime'
@@ -152,7 +152,11 @@ function toggled<T>(values: T[], value: T, checked: boolean): T[] {
 }
 
 export function ComplaintsPage() {
+  const [searchParams] = useSearchParams()
   const [view, setView] = useState<ComplaintQueueState>('open')
+  // Only complaints flagged for follow-up; a link may start with it on
+  // (the dashboard's tile: ?follow_up=1). Filtered here: the queue has it.
+  const [followUpOnly, setFollowUpOnly] = useState(() => searchParams.get('follow_up') === '1')
   const [categories, setCategories] = useState<string[]>([])
   const [stages, setStages] = useState<ComplaintStage[]>([])
   const [groupBy, setGroupBy] = useState<GroupBy>(storedGroupBy)
@@ -182,7 +186,7 @@ export function ComplaintsPage() {
 
   // JSON, not a joined string: category names may contain commas.
   const filterKey = JSON.stringify({ view, categories, stages })
-  const hasFilters = categories.length > 0 || stages.length > 0
+  const hasFilters = categories.length > 0 || stages.length > 0 || followUpOnly
 
   const load = useCallback(
     async (state: ComplaintQueueState, filters: { categories: string[]; stages: ComplaintStage[] }) => {
@@ -235,6 +239,7 @@ export function ComplaintsPage() {
   }
 
   const followUps = complaints.filter((c) => c.is_open && c.follow_up_required).length
+  const shown = followUpOnly ? complaints.filter((c) => c.follow_up_required) : complaints
 
   return (
     <section className="page-shell">
@@ -275,6 +280,18 @@ export function ComplaintsPage() {
           </fieldset>
 
           <fieldset className="call-filters__checks">
+            <legend>Follow-up</legend>
+            <label className="call-filters__check">
+              <input
+                type="checkbox"
+                checked={followUpOnly}
+                onChange={(event) => setFollowUpOnly(event.target.checked)}
+              />
+              Flagged for follow-up only
+            </label>
+          </fieldset>
+
+          <fieldset className="call-filters__checks">
             <legend>Group by</legend>
             {GROUPINGS.map((item) => (
               <label key={item.value} className="call-filters__check">
@@ -307,6 +324,7 @@ export function ComplaintsPage() {
                 changeFilters(() => {
                   setCategories([])
                   setStages([])
+                  setFollowUpOnly(false)
                 })
               }
             >
@@ -340,20 +358,20 @@ export function ComplaintsPage() {
         <StatePanel variant="error" title="Could not load complaints" description={error} />
       )}
 
-      {!isLoading && !error && complaints.length === 0 && (
+      {!isLoading && !error && shown.length === 0 && (
         <StatePanel
           title={hasFilters ? 'No complaints match these filters' : EMPTY_MESSAGES[view].title}
           description={
             hasFilters
-              ? 'Try other categories or stages, or clear the filters.'
+              ? 'Try other categories, stages or follow-up, or clear the filters.'
               : EMPTY_MESSAGES[view].description
           }
         />
       )}
 
-      {!isLoading && !error && complaints.length > 0 && groupBy !== 'none' && (
+      {!isLoading && !error && shown.length > 0 && groupBy !== 'none' && (
         <div className="card-stack">
-          {groupComplaints(complaints, groupBy).map((group) => (
+          {groupComplaints(shown, groupBy).map((group) => (
             <section key={group.key} className="panel complaint-group">
               <GroupHeading group={group} />
               <div className="card-stack">
@@ -372,9 +390,9 @@ export function ComplaintsPage() {
         </div>
       )}
 
-      {!isLoading && !error && complaints.length > 0 && groupBy === 'none' && (
+      {!isLoading && !error && shown.length > 0 && groupBy === 'none' && (
         <div className="card-stack">
-          {complaints.map((complaint) => (
+          {shown.map((complaint) => (
             <ComplaintLifecycleCard
               key={complaint.complaint_id}
               complaint={complaint}

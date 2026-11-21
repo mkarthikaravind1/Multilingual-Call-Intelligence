@@ -2839,9 +2839,10 @@
 
 /* Dashboard: call counts as one compact row ("Total calls: 17"). Each box is
    as wide as its label and number, so it grows and shrinks with the count. */
+/* Equal tiles that wrap evenly, however many a role sees. */
 .dashboard-stats {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: var(--space-3);
 }
 
@@ -2864,6 +2865,38 @@
   font-family: var(--font-display);
   font-size: 1.4rem;
   color: var(--color-text);
+}
+
+/* Dashboard tiles: label, number, then one short line of context, the
+   same in every tile whatever the label's length. */
+.dashboard-stats .dashboard-stat {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  white-space: normal;
+}
+
+/* A tile that leads to the page with its count. */
+.dashboard-stat--link {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dashboard-stat--link:hover {
+  border-color: var(--color-accent);
+}
+
+.dashboard-stat--link:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.dashboard-stat__detail {
+  flex-basis: 100%;
+  white-space: normal;
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
 }
 
 .dashboard-stat--highlight {
