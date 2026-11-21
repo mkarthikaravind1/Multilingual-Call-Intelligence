@@ -1020,6 +1020,12 @@
   cursor: pointer;
 }
 
+/* Oldest first: new lines arrive at the bottom, so the button sits there. */
+.live-call__new-lines--below {
+  top: auto;
+  bottom: var(--space-2);
+}
+
 .live-call__new-lines:hover {
   background: var(--color-primary-strong);
 }
@@ -1144,6 +1150,38 @@
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* "Order: Newest first / Oldest first" on the live transcript. */
+.live-call__order-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.live-call__order-switch legend {
+  float: left;
+  margin-right: var(--space-1);
+  padding: 0;
+  color: var(--color-text-muted);
+}
+
+.live-call__order-switch label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.live-call__order-switch input {
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 .live-call__key-filter input {

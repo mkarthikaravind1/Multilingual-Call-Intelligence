@@ -7,6 +7,13 @@ import { formatAiStatus } from '../adapters/toViewModel'
 import { isUnclearAudio, unclearAudioHint } from '../audioClarity'
 import { useTranscriptFollow } from '../hooks/useTranscriptFollow'
 import {
+  LIVE_ORDER_LABELS,
+  liveRows,
+  storeLiveOrder,
+  storedLiveOrder,
+  type LiveOrder,
+} from '../liveOrder'
+import {
   lineLang,
   planAnnouncement,
   spokenLanguageNames,
@@ -285,6 +292,9 @@ export function TranscriptPanel({
   )
   const [showAll, setShowAll] = useState(false)
   const [keyMomentsOnly, setKeyMomentsOnly] = useState(false)
+  // Live only: newest line on top (default) or at the bottom, like a chat.
+  const [order, setOrder] = useState<LiveOrder>(storedLiveOrder)
+  const newestFirst = order === 'newest-first'
   // The line to scroll to and flash once it is on screen.
   const [jump, setJump] = useState<LineFocusRequest | null>(null)
   const [handledRequest, setHandledRequest] = useState<number | null>(null)
@@ -309,23 +319,21 @@ export function TranscriptPanel({
   const shown = keyMomentsOnly ? keyMoments : transcript
   const newestId = transcript.at(-1)?.utteranceId ?? null
 
-  const ordered = useMemo(
-    () => (isLive ? [...shown].reverse() : shown),
-    [isLive, shown],
+  // Review: the whole call, oldest first. Live: the chosen order, the most
+  // recent lines only until the reader asks for more.
+  const { rows, hiddenCount } = useMemo(
+    () =>
+      isLive
+        ? liveRows(shown, order, LIVE_VISIBLE_LINES, showAll)
+        : { rows: shown, hiddenCount: 0 },
+    [isLive, shown, order, showAll],
   )
-
-  const hiddenCount =
-    isLive && !showAll ? Math.max(0, ordered.length - LIVE_VISIBLE_LINES) : 0
-
-  const rows = useMemo(
-    () => (hiddenCount > 0 ? ordered.slice(0, LIVE_VISIBLE_LINES) : ordered),
-    [ordered, hiddenCount],
-  )
+  const newestRowIndex = newestFirst ? 0 : rows.length - 1
 
   const rowIds = useMemo(() => rows.map((turn) => turn.utteranceId), [rows])
 
   const listRef = useRef<HTMLDivElement | null>(null)
-  const { onScroll, unseenCount, jumpToLatest } = useTranscriptFollow(listRef, rowIds, isLive)
+  const { onScroll, unseenCount, jumpToLatest } = useTranscriptFollow(listRef, rowIds, isLive, order)
   useImperativeHandle(controlRef, () => ({ jumpToLatest }), [jumpToLatest])
 
   // Once the line is rendered: scroll the page and the list to it, flash it,
@@ -351,6 +359,24 @@ export function TranscriptPanel({
     jumpToLatest()
   }
 
+  const changeOrder = (value: LiveOrder) => {
+    setOrder(value)
+    storeLiveOrder(value)
+  }
+
+  const showEarlierButton = hiddenCount > 0 && (
+    <button
+      type="button"
+      className="button button--secondary live-call__show-earlier"
+      onClick={() => setShowAll(true)}
+    >
+      {hiddenCount === 1
+        ? 'Show 1 earlier line'
+        : `Show ${hiddenCount} earlier lines`}
+    </button>
+  )
+  const activitySlot = isLive && liveActivity && <LiveActivitySlot activity={liveActivity} />
+
   return (
     <section className="panel live-call__transcript-panel">
       {isLive && <LineAnnouncer transcript={transcript} active={liveActivity !== null} />}
@@ -358,13 +384,33 @@ export function TranscriptPanel({
       <div className="live-call__section-heading">
         <div>
           <p className="panel__label">
-            {isLive ? 'Live transcript · newest first' : 'Transcript'}
+            {isLive
+              ? `Live transcript · ${LIVE_ORDER_LABELS[order].toLowerCase()}`
+              : 'Transcript'}
           </p>
 
           <h4>Conversation</h4>
         </div>
 
         <div className="live-call__transcript-tools">
+          {isLive && (
+            <fieldset className="live-call__order-switch">
+              <legend>Order</legend>
+              {(Object.keys(LIVE_ORDER_LABELS) as LiveOrder[]).map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="live-transcript-order"
+                    value={value}
+                    checked={order === value}
+                    onChange={() => changeOrder(value)}
+                  />
+                  {LIVE_ORDER_LABELS[value]}
+                </label>
+              ))}
+            </fieldset>
+          )}
+
           {transcript.length > 0 && (
             <label className="live-call__key-filter">
               <input
@@ -388,12 +434,16 @@ export function TranscriptPanel({
 
       {transcript.length === 0 ? (
         <div className="live-call__empty-state">
-          {isLive && liveActivity && <LiveActivitySlot activity={liveActivity} />}
+          {activitySlot}
           <strong>
             {isLive ? 'No lines yet' : 'No speech was recorded on this call'}
           </strong>
 
-          {isLive && <span>Lines appear here as people speak, newest on top.</span>}
+          {isLive && (
+            <span>
+              Lines appear here as people speak, newest {newestFirst ? 'on top' : 'at the bottom'}.
+            </span>
+          )}
         </div>
       ) : (
         <>
@@ -408,10 +458,10 @@ export function TranscriptPanel({
           {unseenCount > 0 && (
             <button
               type="button"
-              className="live-call__new-lines"
+              className={`live-call__new-lines${newestFirst ? '' : ' live-call__new-lines--below'}`}
               onClick={jumpToLatest}
             >
-              <span aria-hidden="true">↑</span>{' '}
+              <span aria-hidden="true">{newestFirst ? '↑' : '↓'}</span>{' '}
               {unseenCount === 1
                 ? '1 new line'
                 : `${unseenCount} new lines`}
@@ -428,7 +478,8 @@ export function TranscriptPanel({
               ? { role: 'log', 'aria-live': 'off' as const, 'aria-label': 'Live transcript' }
               : {})}
           >
-            {isLive && liveActivity && <LiveActivitySlot activity={liveActivity} />}
+            {/* Where the next line will appear: the top, or the bottom. */}
+            {newestFirst ? activitySlot : showEarlierButton}
 
             {rows.length === 0 && (
               <p className="live-call__compact-empty">
@@ -440,24 +491,14 @@ export function TranscriptPanel({
               <TranscriptTurn
                 key={turn.utteranceId}
                 turn={turn}
-                // With the switch on, the top line is only "Latest" if it
-                // really is the newest line of the call.
-                isLatest={isLive && index === 0 && turn.utteranceId === newestId}
+                // With "Key moments only" on, the newest row is only
+                // "Latest" if it really is the newest line of the call.
+                isLatest={isLive && index === newestRowIndex && turn.utteranceId === newestId}
                 isNew={isLive && !initialIds.has(turn.utteranceId)}
               />
             ))}
 
-            {hiddenCount > 0 && (
-              <button
-                type="button"
-                className="button button--secondary live-call__show-earlier"
-                onClick={() => setShowAll(true)}
-              >
-                {hiddenCount === 1
-                  ? 'Show 1 earlier line'
-                  : `Show ${hiddenCount} earlier lines`}
-              </button>
-            )}
+            {newestFirst ? showEarlierButton : activitySlot}
           </div>
         </div>
         </>
