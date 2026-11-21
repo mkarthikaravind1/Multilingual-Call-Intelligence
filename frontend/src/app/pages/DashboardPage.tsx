@@ -116,6 +116,10 @@ export function DashboardPage() {
   const callsToday = useCount(() =>
     callRestService.listCalls(1, 0, { startedFrom: startOfTodaySeconds() }),
   )
+  // Finished calls today whose summary found the customer unhappy.
+  const negativeToday = useCount(() =>
+    callRestService.listCalls(1, 0, { startedFrom: startOfTodaySeconds(), negativeTone: true }),
+  )
 
   const followUps = complaints.data?.filter((c) => c.follow_up_required).length
 
@@ -178,6 +182,15 @@ export function DashboardPage() {
           count={callsToday}
           value={callsToday.data?.total}
           to={`/dashboard?called_from=${today}`}
+        />
+
+        <Tile
+          label="Negative-tone calls today"
+          count={negativeToday}
+          value={negativeToday.data?.total}
+          detail="finished calls, from their summaries"
+          to={`/dashboard?called_from=${today}&negative_tone=true`}
+          highlight={(negativeToday.data?.total ?? 0) > 0}
         />
 
         {isAdmin && (

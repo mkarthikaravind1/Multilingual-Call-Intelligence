@@ -115,6 +115,11 @@ def list_calls(
     location_id: str | None = Query(None, max_length=64),
     executive_user_id: str | None = Query(None, max_length=64),
     direction: CallDirection | None = Query(None),
+    negative_tone: bool = Query(
+        False,
+        description="Only calls whose post-call summary rates the customer's tone "
+        "negative, frustrated or escalating.",
+    ),
     listing: CallListingQuery = Depends(get_call_listing),
     _: User = Depends(_CALL_LIST_READERS),
 ) -> CallListResponse:
@@ -130,6 +135,7 @@ def list_calls(
         location_id=location_id,
         executive_user_id=executive_user_id,
         direction=direction,
+        negative_tone=negative_tone,
     )
     return to_call_list_response(listing.search(filters, limit, offset), limit, offset)
 

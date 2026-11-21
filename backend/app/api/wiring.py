@@ -356,6 +356,7 @@ def build_api_services(
             complaint_lifecycle_repository,
             location_repository,
             user_repository,
+            post_call_summary_repository,
         )
 
     # --- Reports (another read model over the same stores) ---

@@ -23,6 +23,9 @@ export interface CallListFilters {
   statuses?: Array<'active' | 'completed'>
   // High or critical escalations, open or resolved.
   highEscalation?: boolean
+  // Finished calls whose summary rates the customer's tone negative,
+  // frustrated or escalating.
+  negativeTone?: boolean
   // Part of the customer name or vehicle registration.
   customer?: string
   // Digits that appear in the caller's number.
@@ -82,6 +85,7 @@ export class CallRestService {
     })
     filters.statuses?.forEach((status) => query.append('status', status))
     if (filters.highEscalation) query.set('high_escalation', 'true')
+    if (filters.negativeTone) query.set('negative_tone', 'true')
     if (filters.customer?.trim()) query.set('customer', filters.customer.trim())
     if (filters.phone?.trim()) query.set('phone', filters.phone.trim())
     const bounds: Array<[string, number | undefined]> = [

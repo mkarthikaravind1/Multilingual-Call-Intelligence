@@ -427,6 +427,19 @@ def test_list_calls_returns_newest_first_with_pagination():
     assert first_page["items"][0]["escalation_level"] is None
 
 
+def test_list_calls_negative_tone_filter_leaves_out_calls_without_a_summary():
+    client = _client()
+    _start_call(client, "call-a")
+    client.post(f"{BASE}/call-a/utterances", json=_utterance())
+
+    # The call sounds negative live, but has no post-call summary yet.
+    filtered = client.get(BASE, params={"negative_tone": "true", "limit": 1}).json()
+    unfiltered = client.get(BASE, params={"limit": 1}).json()
+
+    assert filtered["total"] == 0
+    assert unfiltered["total"] == 1
+
+
 @pytest.mark.parametrize(
     "params",
     [{"limit": 0}, {"limit": 101}, {"offset": -1}],

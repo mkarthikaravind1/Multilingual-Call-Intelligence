@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.domain.complaint_lifecycle import ComplaintLifecycleStatus
 from app.domain.conversation import CallDirection, ConversationStatus
 from app.domain.escalation import EscalationLevel, EscalationStatus
+from app.domain.sentiment import SentimentLabel
 from app.infrastructure.database.models import (
     CallCustomerModel,
     ComplaintLifecycleEventModel,
@@ -11,6 +12,7 @@ from app.infrastructure.database.models import (
     ConversationModel,
     EscalationModel,
     LocationModel,
+    PostCallSummaryModel,
     UserModel,
     UtteranceModel,
 )
@@ -23,6 +25,7 @@ from app.services.call_listing import (
 )
 
 _RESOLVED = ComplaintLifecycleStatus.RESOLVED.value
+_NEGATIVE_TONES = [label.value for label in SentimentLabel if label.is_negative]
 
 
 def _like_pattern(text: str) -> str:
@@ -82,6 +85,7 @@ class PostgresCallListingQuery(CallListingQuery):
         escalation = EscalationModel
         location = LocationModel
         executive = UserModel
+        summary = PostCallSummaryModel
         resolved = _complaints_resolved_at()
         utterances = _utterance_counts()
 
@@ -104,11 +108,13 @@ class PostgresCallListingQuery(CallListingQuery):
                 conversation.executive_user_id,
                 func.coalesce(executive.display_name, executive.email).label("executive_name"),
                 conversation.holds,
+                summary.sentiment_label.label("tone"),
             )
             .outerjoin(location, location.location_id == conversation.location_id)
             .outerjoin(executive, executive.user_id == conversation.executive_user_id)
             .outerjoin(customer, customer.call_id == conversation.call_id)
             .outerjoin(escalation, escalation.call_id == conversation.call_id)
+            .outerjoin(summary, summary.call_id == conversation.call_id)
             .outerjoin(resolved, resolved.c.call_id == conversation.call_id)
             .outerjoin(utterances, utterances.c.call_id == conversation.call_id)
         )
@@ -138,6 +144,8 @@ class PostgresCallListingQuery(CallListingQuery):
             query = query.where(conversation.executive_user_id == filters.executive_user_id)
         if filters.direction is not None:
             query = query.where(conversation.direction == filters.direction.value)
+        if filters.negative_tone:
+            query = query.where(summary.sentiment_label.in_(_NEGATIVE_TONES))
         query = _apply_range(
             query, conversation.start_time, filters.started_from, filters.started_to
         )
@@ -227,4 +235,13 @@ def _item(row) -> CallListItem:
         executive_name=row.executive_name,
         # The last hold has not ended.
         on_hold=bool(row.holds) and row.holds[-1].get("ended_at") is None,
+        # Not part of the live view's read.
+        tone=_tone(getattr(row, "tone", None)),
     )
+
+
+def _tone(value: str | None) -> SentimentLabel | None:
+    try:
+        return None if value is None else SentimentLabel(value)
+    except ValueError:
+        return None

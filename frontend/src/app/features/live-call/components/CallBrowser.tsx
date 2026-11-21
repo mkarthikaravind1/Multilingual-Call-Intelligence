@@ -19,6 +19,7 @@ const PARAM = {
   phone: 'phone',
   status: 'status',
   high: 'high_escalation',
+  negativeTone: 'negative_tone',
   startedFrom: 'called_from',
   startedTo: 'called_to',
   resolvedFrom: 'resolved_from',
@@ -64,6 +65,7 @@ function toApiFilters(params: URLSearchParams): CallListFilters {
       .getAll(PARAM.status)
       .filter((s): s is CallStatusOption => STATUS_OPTIONS.some((o) => o.value === s)),
     highEscalation: params.get(PARAM.high) === 'true',
+    negativeTone: params.get(PARAM.negativeTone) === 'true',
     customer: params.get(PARAM.customer) ?? undefined,
     phone: params.get(PARAM.phone) ?? undefined,
     startedFrom: day(PARAM.startedFrom),
@@ -371,6 +373,19 @@ export function CallBrowser({ emptyState, finishedCallsOnly = false }: CallBrows
                 }
               />
               High escalation
+            </label>
+            <label
+              className="call-filters__check"
+              title="Finished calls whose summary rates the customer's tone negative, frustrated or escalating"
+            >
+              <input
+                type="checkbox"
+                checked={searchParams.get(PARAM.negativeTone) === 'true'}
+                onChange={(event) =>
+                  updateParams({ [PARAM.negativeTone]: event.target.checked ? 'true' : null })
+                }
+              />
+              Negative tone
             </label>
           </fieldset>
         </div>

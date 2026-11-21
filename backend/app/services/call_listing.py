@@ -21,10 +21,12 @@ from app.domain.complaint_lifecycle_repository import ComplaintLifecycleReposito
 from app.domain.conversation import CallDirection, CallPhase, ConversationStatus, call_phase
 from app.domain.escalation import EscalationLevel, EscalationStatus
 from app.domain.location import LocationRepository
+from app.domain.sentiment import SentimentLabel
 from app.domain.user_repository import UserRepository
 from app.services.call_customer_repository import CallCustomerRepository
 from app.services.conversation_repository import ConversationRepository
 from app.services.escalation_repository import EscalationRepository
+from app.services.post_call_summary_repository import PostCallSummaryRepository
 
 # What the "high escalation" filter matches, whatever the escalation's status.
 HIGH_ESCALATION_LEVELS = frozenset({EscalationLevel.HIGH, EscalationLevel.CRITICAL})
@@ -52,6 +54,10 @@ class CallListFilters:
     location_id: str | None = None
     executive_user_id: str | None = None
     direction: CallDirection | None = None
+    # Only calls whose post-call summary rates the customer's overall tone
+    # negative, frustrated or escalating. A call without a summary yet (in
+    # progress, or not summarised) never matches.
+    negative_tone: bool = False
 
     @property
     def customer_text(self) -> str | None:
@@ -86,6 +92,8 @@ class CallListItem:
     # The executive's name, or their email when they have none.
     executive_name: str | None = None
     on_hold: bool = False
+    # The customer's overall tone from the post-call summary; None without one.
+    tone: SentimentLabel | None = None
 
     @property
     def phase(self) -> CallPhase:
@@ -167,6 +175,8 @@ def matches(item: CallListItem, filters: CallListFilters) -> bool:
         return False
     if filters.direction is not None and item.direction is not filters.direction:
         return False
+    if filters.negative_tone and (item.tone is None or not item.tone.is_negative):
+        return False
     return _in_range(item.start_time, filters.started_from, filters.started_to) and _in_range(
         item.complaints_resolved_at, filters.resolved_from, filters.resolved_to
     )
@@ -183,7 +193,9 @@ class InMemoryCallListingQuery(CallListingQuery):
         complaints: ComplaintLifecycleRepository,
         locations: LocationRepository | None = None,
         users: UserRepository | None = None,
+        summaries: PostCallSummaryRepository | None = None,
     ) -> None:
+        self._summaries = summaries
         self._locations = locations
         self._users = users
         self._conversations = conversations
@@ -215,7 +227,11 @@ class InMemoryCallListingQuery(CallListingQuery):
             if self._users is None or conversation.executive_user_id is None
             else self._users.get_by_id(conversation.executive_user_id)
         )
+        summary = (
+            None if self._summaries is None else self._summaries.get(conversation.call_id)
+        )
         return CallListItem(
+            tone=None if summary is None else summary.sentiment.label,
             on_hold=conversation.on_hold,
             direction=conversation.direction,
             location_id=conversation.location_id,

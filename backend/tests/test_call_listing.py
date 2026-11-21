@@ -49,6 +49,12 @@ from app.services.call_listing import (
     complaints_resolved_at,
 )
 from app.services.escalation_repository import InMemoryEscalationRepository
+from app.services.post_call_summary_repository import InMemoryPostCallSummaryRepository
+from app.infrastructure.database.repositories.post_call_summary_repository import (
+    PostgresPostCallSummaryRepository,
+)
+from app.ai.sentiment.provider import SentimentLabel, SentimentResult
+from app.domain.post_call_summary import PostCallSummary
 from app.services.in_memory_conversation_repository import InMemoryConversationRepository
 
 RESOLVED = ComplaintLifecycleStatus.RESOLVED
@@ -101,14 +107,20 @@ class _Stores:
             self.customers = InMemoryCallCustomerRepository()
             self.escalations = InMemoryEscalationRepository()
             self.complaints = InMemoryComplaintLifecycleRepository()
+            self.summaries = InMemoryPostCallSummaryRepository()
             self.query = InMemoryCallListingQuery(
-                self.conversations, self.customers, self.escalations, self.complaints
+                self.conversations,
+                self.customers,
+                self.escalations,
+                self.complaints,
+                summaries=self.summaries,
             )
         else:
             self.conversations = PostgresConversationRepository(session_factory)
             self.customers = PostgresCallCustomerRepository(session_factory)
             self.escalations = PostgresEscalationRepository(session_factory)
             self.complaints = PostgresComplaintLifecycleRepository(session_factory)
+            self.summaries = PostgresPostCallSummaryRepository(session_factory)
             self.query = PostgresCallListingQuery(session_factory)
         self._created = datetime(2026, 1, 1)
 
@@ -148,6 +160,21 @@ class _Stores:
         complaint_id = f"{call_id}:x"
         self.complaints.save(_record(complaint_id, call_id, RESOLVED, updated_at=at))
         self.complaints.add_event(_event(complaint_id, RESOLVED, at))
+
+    def summarise(self, call_id, tone):
+        self.summaries.add_if_absent(
+            PostCallSummary(
+                call_id=call_id,
+                overall_summary="The customer called about their service.",
+                languages=("en",),
+                sentiment=SentimentResult(tone, 0.8, "How the customer sounded."),
+                complaints=(),
+                unresolved_issues=(),
+                actions_promised=(),
+                follow_up_required=False,
+                customer_summary="Thank you for calling.",
+            )
+        )
 
     def ids(self, **filters):
         page = self.query.search(CallListFilters(**filters), 50, 0)
@@ -255,3 +282,39 @@ def test_date_ranges_include_from_and_exclude_to(stores):
     # Calls without a resolution date never match a resolved range.
     assert stores.ids(resolved_to=4 * DAY) == ["old"]
     assert stores.ids(resolved_from=2 * DAY, resolved_to=7 * DAY) == ["mid", "old"]
+
+
+@pytest.mark.parametrize(
+    "tone", [SentimentLabel.NEGATIVE, SentimentLabel.FRUSTRATED, SentimentLabel.ESCALATING]
+)
+def test_negative_tone_filter_matches_calls_summarised_as_unhappy(stores, tone):
+    stores.summarise("old", tone)
+    stores.summarise("mid", SentimentLabel.NEUTRAL)
+
+    assert stores.ids(negative_tone=True) == ["old"]
+
+
+def test_negative_tone_filter_skips_calls_without_a_summary(stores):
+    # "new" and "quiet" have no summary (still in progress); "mid" is positive.
+    stores.summarise("mid", SentimentLabel.POSITIVE)
+
+    assert stores.ids(negative_tone=True) == []
+    assert stores.ids() == ["quiet", "new", "mid", "old"]  # off: every call
+
+
+def test_negative_tone_combines_with_the_start_date(stores):
+    stores.summarise("old", SentimentLabel.FRUSTRATED)
+    stores.summarise("mid", SentimentLabel.NEGATIVE)
+
+    assert stores.ids(negative_tone=True) == ["mid", "old"]
+    assert stores.ids(negative_tone=True, started_from=5 * DAY) == ["mid"]
+    page = stores.query.search(CallListFilters(negative_tone=True, started_from=5 * DAY), 1, 0)
+    assert page.total == 1
+
+
+def test_items_carry_the_summary_tone(stores):
+    stores.summarise("mid", SentimentLabel.FRUSTRATED)
+    items = {item.call_id: item for item in stores.query.search(CallListFilters(), 10, 0).items}
+
+    assert items["mid"].tone is SentimentLabel.FRUSTRATED
+    assert items["new"].tone is None
