@@ -1,0 +1,8 @@
+{
+  "transcript": "ICR: Good morning, thank you for calling Sunrise Auto Care. How can I help you?\nCUSTOMER: Hi, I collected my Honda City yesterday after the periodic service.\nICR: Yes sir, may I know the registration number?\nCUSTOMER: It is KA 99 ZZ 4312.\nICR: Thank you. I can see the job card. Is there any issue with the vehicle?\nCUSTOMER: The seats were covered in grease when I got in. My white shirt is ruined.\nICR: I am very sorry about that, sir.\nCUSTOMER: And the bill was 1,500 more than the estimate you gave me on Monday.\nICR: Let me check the estimate against the final invoice.\nCUSTOMER: Please do. I was not expecting either of these things from a good service centre.\nICR: I will arrange a free interior cleaning and get the billing team to review the difference.\nCUSTOMER: Fine, but I want an explanation for the extra amount as well.\nICR: Certainly, sir. You will get a call by evening.",
+  "categories": [
+    "Hygiene",
+    "Cost"
+  ],
+  "sentiment": "NEGATIVE"
+}

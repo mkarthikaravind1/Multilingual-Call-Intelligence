@@ -1,0 +1,10 @@
+{
+  "transcript": "ICR: Good evening, Royal Motors service desk, how can I help?\nCUSTOMER: I want to speak about the bill for my Fortuner, 48,000 rupees.\nICR: Please share the registration number, sir.\nCUSTOMER: KA 99 YZ 5050. The estimate was 30,000. Nobody told me about the additional work.\nICR: Let me check the details.\nCUSTOMER: And the suspension is still making the same knocking noise. So what did I pay for?\nICR: Sir, our technician checked it.\nCUSTOMER: Your technician laughed when I pointed it out. He said I was imagining things.\nICR: I am sorry about that, sir.\nCUSTOMER: Sorry is not enough. I am going to the consumer court if this is not refunded.\nICR: Sir, please let me involve the manager.\nCUSTOMER: Do that. And tell him I am also writing to your head office and posting this online.\nICR: I will have him call you within the hour.",
+  "categories": [
+    "Cost",
+    "Service Quality",
+    "Staff Behaviour",
+    "Communication"
+  ],
+  "sentiment": "ESCALATING"
+}

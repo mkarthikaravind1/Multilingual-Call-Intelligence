@@ -1,0 +1,9 @@
+{
+  "transcript": "ICR: Good morning, Capital Auto Works, how may I help?\nCUSTOMER: This is the third time I am calling about my Ertiga. The engine warning light came back within two days.\nICR: Sorry sir, may I have your vehicle number?\nCUSTOMER: HR 99 WX 8821. You told me it was fixed. It was not.\nICR: The sensor was replaced on the fifteenth.\nCUSTOMER: Then it was replaced badly. And the car was with you for six days for a two-day job.\nICR: Sir, I will arrange a new appointment.\nCUSTOMER: Nobody returned my calls last week. I left three messages.\nICR: I apologise, sir. Let me escalate it.\nCUSTOMER: I am done with escalating through you. Give me the regional manager's number.\nICR: Sir, I can have the regional manager call you.\nCUSTOMER: If I do not hear from him by tomorrow I will file a complaint with the consumer forum.\nICR: I will make sure he calls you by tomorrow morning.\nCUSTOMER: I will wait until noon. Not a minute more.",
+  "categories": [
+    "Service Quality",
+    "Turnaround Time",
+    "Communication"
+  ],
+  "sentiment": "ESCALATING"
+}

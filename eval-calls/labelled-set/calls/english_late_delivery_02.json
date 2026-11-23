@@ -1,0 +1,8 @@
+{
+  "transcript": "ICR: Good afternoon, Greenline Motors, how may I help you?\nCUSTOMER: I am calling about my Swift. You promised it by 2 PM yesterday. It is now 4 PM today.\nICR: I apologise, sir. Could I have the registration number?\nCUSTOMER: MH 99 AB 2041.\nICR: Thank you. The vehicle is in the final wash stage.\nCUSTOMER: Final wash? It has been in the final stage since yesterday evening.\nICR: There was a delay in the wheel alignment bay.\nCUSTOMER: Nobody called me to tell me that. I had to take a day off to wait for this car.\nICR: I understand, sir. You should have been informed.\nCUSTOMER: I booked a one-day service. A one-day service!\nICR: I will have the vehicle ready within thirty minutes and the manager will call you.\nCUSTOMER: Thirty minutes. I will be there at five.",
+  "categories": [
+    "Turnaround Time",
+    "Communication"
+  ],
+  "sentiment": "FRUSTRATED"
+}

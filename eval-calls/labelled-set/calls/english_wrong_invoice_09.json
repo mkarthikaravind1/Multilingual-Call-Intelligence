@@ -1,0 +1,8 @@
+{
+  "transcript": "ICR: Good morning, Orbit Motors, how may I help you?\nCUSTOMER: I need a corrected invoice for my Tiago. The one I got has the wrong chassis number.\nICR: May I know your registration number?\nCUSTOMER: GJ 99 QR 4455. And the labour charge is listed twice.\nICR: Let me open the invoice. Yes, I can see the labour entry repeated.\nCUSTOMER: So I have paid 3,200 extra. I need that refunded.\nICR: We will correct the bill and refund the excess.\nCUSTOMER: My insurance company will reject the claim with a wrong chassis number.\nICR: I understand. I will issue a corrected invoice today.\nCUSTOMER: I need it before my claim deadline on Friday.\nICR: I will email it within the hour.\nCUSTOMER: Please do, and send the refund details too.",
+  "categories": [
+    "Documentation",
+    "Cost"
+  ],
+  "sentiment": "NEGATIVE"
+}

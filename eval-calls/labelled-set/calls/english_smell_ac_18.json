@@ -1,0 +1,8 @@
+{
+  "transcript": "ICR: Good morning, Cool Breeze Motors, how can I help?\nCUSTOMER: I got my Ciaz back after an AC service two days ago. It is worse than before.\nICR: May I have your number, sir?\nCUSTOMER: GJ 99 KL 9911. There is a bad damp smell from the vents, like a wet cloth.\nICR: Sir, that can happen for a day after cleaning.\nCUSTOMER: Two days! And it is still not cooling. It is thirty-eight degrees outside.\nICR: I am sorry. Did the cooling work before the service?\nCUSTOMER: It was weak, which is why I came. You did the service and it is no better.\nICR: Please bring it in and we will recheck the gas level and clean the vents again.\nCUSTOMER: I already took a day off for this once. I am tired of coming back.\nICR: I will have a technician available for you tomorrow at nine.\nCUSTOMER: Fine, but this had better work.",
+  "categories": [
+    "Hygiene",
+    "Service Quality"
+  ],
+  "sentiment": "FRUSTRATED"
+}
