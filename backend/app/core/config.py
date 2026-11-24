@@ -379,6 +379,13 @@ class Settings(BaseSettings):
     learning_pattern_min_corrections: int = 3
     learning_pattern_min_calls: int = 2
     learning_pattern_min_correction_rate: float = 0.3
+    # Communication rating: an AI model grades how the executive spoke on
+    # each completed call (politeness, clarity, empathy). A background job
+    # rates the unrated calls, older ones included, BATCH at a time every
+    # INTERVAL seconds, never while a call is in progress. 0 disables it
+    # (`python -m app.cli rate-calls` still works).
+    communication_rating_interval_seconds: float = 300.0
+    communication_rating_batch_size: int = 3
     # Post-call repair: retries completed calls whose summary was never
     # produced. 0 disables the background sweep (manual retry still works).
     post_call_repair_interval_seconds: float = 300.0

@@ -11,6 +11,7 @@ import logging
 import uvicorn
 
 from app.api.app_factory import create_app
+from app.ai.communication.llm_rater import CommunicationRater
 from app.api.wiring import build_api_services
 from app.composition.database import build_production_repositories
 from app.composition.providers import (
@@ -88,6 +89,8 @@ def build_app():
         backup_repository=repositories.backup,
         report_layout_repository=repositories.report_layout,
         call_numbers=repositories.call_numbers,
+        communication_rating_repository=repositories.communication_rating,
+        communication_rater=CommunicationRater(llm_client, settings.groq_model).rate,
         emerging_complaint_provider=create_emerging_complaint_provider(llm_client, settings),
     )
     services = dataclasses.replace(

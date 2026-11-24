@@ -200,6 +200,13 @@ export const reportRestService = {
     return apiClient.download(`/api/v1/reports/performance/export?${query.toString()}`)
   },
 
+  // One row per call with its ratings.
+  exportCallLog(filters: ReportFilters, format: 'csv' | 'xlsx'): Promise<Blob> {
+    const query = toQuery(filters)
+    query.set('format', format)
+    return apiClient.download(`/api/v1/reports/call-log/export?${query.toString()}`)
+  },
+
   // The same report as a file.
   exportComplaintReport(filters: ReportFilters, format: ReportExportFormat): Promise<Blob> {
     const query = toQuery(filters)

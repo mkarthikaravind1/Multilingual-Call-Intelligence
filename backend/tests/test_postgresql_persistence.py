@@ -160,6 +160,7 @@ def test_schema_creates_all_expected_tables(engine):
         "transcript_archives",
         "database_backups",
         "report_layouts",
+        "communication_ratings",
     }
 
 

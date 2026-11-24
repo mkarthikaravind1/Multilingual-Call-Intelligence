@@ -4,11 +4,13 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.sentiment.provider import SentimentLabel
+from app.domain.communication_rating import CommunicationRating, Grade
 from app.domain.complaint_coverage import ComplaintCoverageStatus
 from app.domain.conversation import CallDirection
 from app.domain.escalation import EscalationLevel, EscalationStatus
 from app.infrastructure.database.models import (
     CallCustomerModel,
+    CommunicationRatingModel,
     ComplaintCoverageModel,
     EscalationModel,
     ComplaintLifecycleRecordModel,
@@ -214,9 +216,27 @@ class PostgresReportSource(ReportSource):
                     tone_start=tone_start.get(row.call_id),
                     tone_end=tone_end.get(row.call_id),
                     hold_seconds=sum(hold.seconds for hold in holds_from_json(row.holds)),
+                    end_time=row.end_time,
+                    languages=tuple(row.summary_languages or ()),
+                    communication=_communication(row),
                 )
             )
         return tuple(calls)
+
+
+def _communication(row) -> CommunicationRating | None:
+    if row.rating_overall is None:
+        return None
+    return CommunicationRating(
+        call_id=row.call_id,
+        overall=Grade(row.rating_overall),
+        politeness=Grade(row.rating_politeness),
+        clarity=Grade(row.rating_clarity),
+        empathy=Grade(row.rating_empathy),
+        reason=row.rating_reason,
+        rated_at=row.rating_rated_at,
+        model=row.rating_model,
+    )
 
 
 def _calls_query() -> Select:
@@ -228,6 +248,7 @@ def _calls_query() -> Select:
     executive = UserModel
     customer = CallCustomerModel
     escalation = EscalationModel
+    rating = CommunicationRatingModel
     return (
         select(
             conversation.call_id,
@@ -244,10 +265,20 @@ def _calls_query() -> Select:
             escalation.level.label("escalation_level"),
             escalation.status.label("escalation_status"),
             conversation.holds,
+            conversation.end_time,
+            summary.languages.label("summary_languages"),
+            rating.overall.label("rating_overall"),
+            rating.politeness.label("rating_politeness"),
+            rating.clarity.label("rating_clarity"),
+            rating.empathy.label("rating_empathy"),
+            rating.reason.label("rating_reason"),
+            rating.rated_at.label("rating_rated_at"),
+            rating.model.label("rating_model"),
         )
         .outerjoin(customer, customer.call_id == conversation.call_id)
         .outerjoin(escalation, escalation.call_id == conversation.call_id)
         .outerjoin(summary, summary.call_id == conversation.call_id)
+        .outerjoin(rating, rating.call_id == conversation.call_id)
         .outerjoin(location, location.location_id == conversation.location_id)
         .outerjoin(executive, executive.user_id == conversation.executive_user_id)
     )

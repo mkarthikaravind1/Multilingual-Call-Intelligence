@@ -113,7 +113,7 @@ type Loaded = { key: string; report: PerformanceReportDto | null; error: string 
 
 export function PerformancePanel({ filters, fileLabel }: PerformancePanelProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [exporting, setExporting] = useState<'csv' | 'xlsx' | null>(null)
+  const [exporting, setExporting] = useState<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   const filterKey = filters ? JSON.stringify(filters) : ''
 
@@ -138,19 +138,44 @@ export function PerformancePanel({ filters, fileLabel }: PerformancePanelProps) 
     }
   }, [filterKey])
 
-  const download = async (format: 'csv' | 'xlsx') => {
+  const download = async (kind: 'scorecard' | 'call-log', format: 'csv' | 'xlsx') => {
     if (!filters) return
-    setExporting(format)
+    setExporting(`${kind}-${format}`)
     setExportError(null)
     try {
-      const blob = await reportRestService.exportScorecard(filters, format)
-      saveFile(blob, `executive-scorecard-${fileLabel}.${format}`)
+      if (kind === 'scorecard') {
+        const blob = await reportRestService.exportScorecard(filters, format)
+        saveFile(blob, `executive-scorecard-${fileLabel}.${format}`)
+      } else {
+        const blob = await reportRestService.exportCallLog(filters, format)
+        saveFile(blob, `call-log-${fileLabel}.${format}`)
+      }
     } catch (err) {
-      setExportError(err instanceof ApiError ? err.message : 'Unable to download the scorecard.')
+      setExportError(err instanceof ApiError ? err.message : 'Unable to download the file.')
     } finally {
       setExporting(null)
     }
   }
+
+  const downloadButtons = (kind: 'scorecard' | 'call-log') => (
+    <div className="button-row">
+      {(['xlsx', 'csv'] as const).map((format) => (
+        <button
+          key={format}
+          type="button"
+          className="button button--secondary"
+          disabled={exporting !== null}
+          onClick={() => void download(kind, format)}
+        >
+          {exporting === `${kind}-${format}`
+            ? 'Preparing…'
+            : format === 'xlsx'
+              ? 'Excel'
+              : 'CSV'}
+        </button>
+      ))}
+    </div>
+  )
 
   if (!filters) return null
   if (!loaded) return <StatePanel variant="loading" title="Loading the figures…" compact />
@@ -228,20 +253,21 @@ export function PerformancePanel({ filters, fileLabel }: PerformancePanelProps) 
 
           <section className="panel">
             <div className="section-heading">
+              <h3 className="section-title">Call log</h3>
+              {downloadButtons('call-log')}
+            </div>
+            <p className="customer-panel__muted">
+              One row per call with a Good, Moderate or Bad rating: how the executive handled the
+              complaints (fixed rules) and how they communicated (rated by AI: politeness, clarity,
+              empathy), with the satisfaction and churn estimates. Older calls are rated by AI a
+              few at a time in the background.
+            </p>
+          </section>
+
+          <section className="panel">
+            <div className="section-heading">
               <h3 className="section-title">Executive scorecard</h3>
-              <div className="button-row">
-                {(['xlsx', 'csv'] as const).map((format) => (
-                  <button
-                    key={format}
-                    type="button"
-                    className="button button--secondary"
-                    disabled={exporting !== null}
-                    onClick={() => void download(format)}
-                  >
-                    {exporting === format ? 'Preparing…' : format === 'xlsx' ? 'Excel' : 'CSV'}
-                  </button>
-                ))}
-              </div>
+              {downloadButtons('scorecard')}
             </div>
             {exportError && (
               <p className="review-form__error" role="alert">

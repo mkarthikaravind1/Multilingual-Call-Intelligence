@@ -5,6 +5,7 @@
     python -m app.cli list-users
     python -m app.cli reset-data
     python -m app.cli backfill-call-customers
+    python -m app.cli rate-calls [--limit N]
 
 reset-data deletes every call and all AI data (transcripts, complaints,
 escalations, learning evidence and improvements) but keeps user accounts,
@@ -13,6 +14,12 @@ so a test environment can start fresh. It refuses to run in production.
 backfill-call-customers looks up, in the CRM, the customer of every call
 that has a caller number but no customer name stored yet, so the call list
 can show and search names for calls made before names were stored.
+
+rate-calls has the AI model rate how the executive spoke on every completed
+call that has no rating yet (calls made before ratings existed), oldest
+first. It waits out short LLM rate limits and stops at a long one; run it
+again later to carry on. The backend's background job does the same, a
+few calls at a time.
 
 The password is asked for interactively, or read from the environment
 variable named by --password-env (for scripted deployments). It is never
@@ -23,6 +30,7 @@ import argparse
 import getpass
 import os
 import sys
+import time
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import text
@@ -123,6 +131,42 @@ def _backfill_call_customers() -> None:
     print(f"Checked {checked} calls without a customer name; named {named}.")
 
 
+# A rate limit shorter than this is waited out; a longer one stops the run.
+_RATE_CALLS_MAX_WAIT_SECONDS = 120.0
+
+
+def _rate_calls(limit: int | None) -> None:
+    from app.ai.communication.llm_rater import CommunicationRater
+    from app.composition.providers import create_llm_client
+    from app.services.communication_rating_service import CommunicationRatingService
+
+    settings = get_settings()
+    repositories = build_production_repositories(settings)
+    service = CommunicationRatingService(
+        repositories.communication_rating,
+        repositories.conversation.get,
+        CommunicationRater(create_llm_client(settings), settings.groq_model).rate,
+        min_age_seconds=settings.post_call_repair_min_age_seconds,
+    )
+    rated = not_rated = 0
+    while limit is None or rated + not_rated < limit:
+        batch = 5 if limit is None else min(5, limit - rated - not_rated)
+        run = service.rate_pending(batch)
+        rated += run.rated
+        not_rated += run.not_rated
+        print(f"Rated {rated} calls so far ({not_rated} could not be rated).", flush=True)
+        if run.stopped is not None:
+            wait = service.paused_until - time.time()
+            if wait > _RATE_CALLS_MAX_WAIT_SECONDS:
+                print(f"{run.stopped} Run this again in about {wait / 60:.0f} minutes.")
+                break
+            time.sleep(max(1.0, wait + 1.0))
+            continue
+        if run.rated + run.not_rated == 0:
+            print("Every completed call is rated.")
+            break
+
+
 def _service() -> UserManagementService:
     repository = build_production_repositories().user
     return UserManagementService(repository, AuthService(repository))
@@ -159,7 +203,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Store CRM customer names and vehicle numbers on calls that lack them.",
     )
 
+    rate = commands.add_parser(
+        "rate-calls",
+        help="Have the AI rate the executive's communication on calls not rated yet.",
+    )
+    rate.add_argument("--limit", type=int, default=None, help="Rate at most this many calls.")
+
     args = parser.parse_args(argv)
+    if args.command == "rate-calls":
+        _rate_calls(args.limit)
+        return 0
     if args.command == "reset-data":
         _reset_data(args.yes)
         return 0

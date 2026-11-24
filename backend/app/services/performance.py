@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
+from app.domain.communication_rating import Grade
 from app.domain.escalation import EscalationLevel
 from app.domain.sentiment import SentimentLabel
 from app.services.quality_audit import CallAudit, audit_call, audit_figures
@@ -66,6 +67,11 @@ CSAT_SERIOUS_ESCALATION = -0.5
 CSAT_ALL_RESOLVED = 0.5
 
 ChurnRisk = Literal["low", "medium", "high"]
+
+# The call log's handling rating, from the quality audit score (0 to 100).
+HANDLING_GOOD_FROM = 75.0
+HANDLING_MODERATE_FROM = 50.0
+_GRADE_ORDER = (Grade.GOOD, Grade.MODERATE, Grade.BAD)
 
 
 @dataclass(frozen=True)
@@ -146,6 +152,48 @@ class PerformanceReport:
     tone_trend: tuple[TonePoint, ...] = ()
 
 
+@dataclass(frozen=True)
+class CallLogRow:
+    """One call in the call log, with its ratings."""
+
+    call: ReportCall
+    figures: CallFigures
+    # Quality audit score (0 to 100) and its grade; None for a call that
+    # raised no complaint (nothing to handle well or badly).
+    audit_score: float | None
+    handling: Grade | None
+    # The worse of the handling grade and the AI's communication grade
+    # (whichever there is); None when there is neither.
+    rating: Grade | None
+
+
+@dataclass(frozen=True)
+class CallLog:
+    filters: ReportFilters
+    rows: tuple[CallLogRow, ...]
+
+
+def handling_grade(score: float) -> Grade:
+    if score >= HANDLING_GOOD_FROM:
+        return Grade.GOOD
+    if score >= HANDLING_MODERATE_FROM:
+        return Grade.MODERATE
+    return Grade.BAD
+
+
+def worse_grade(*grades: Grade | None) -> Grade | None:
+    present = [grade for grade in grades if grade is not None]
+    return max(present, key=_GRADE_ORDER.index) if present else None
+
+
+def _call_log_row(item: CallFigures) -> CallLogRow:
+    call = item.call
+    score = audit_call(call).score if call.complaints else None
+    handling = None if score is None else handling_grade(score)
+    communication = None if call.communication is None else call.communication.overall
+    return CallLogRow(call, item, score, handling, worse_grade(handling, communication))
+
+
 class PerformanceService:
     def __init__(
         self,
@@ -162,6 +210,13 @@ class PerformanceService:
         call = self._source.call(call_id)
         return None if call is None else audit_call(call)
 
+    def call_log(self, filters: ReportFilters) -> CallLog:
+        """Every call the filters match, oldest first, each with its
+        ratings and estimates."""
+        filters.require_reportable()
+        _, figures = self._call_figures(filters)
+        return CallLog(filters, tuple(_call_log_row(item) for item in figures))
+
     def report(
         self,
         filters: ReportFilters,
@@ -171,22 +226,7 @@ class PerformanceService:
         """bucket and tz_offset_minutes: the days or weeks of the tone
         trends (see ReportService.complaint_report)."""
         filters.require_reportable()
-        calls = self._calls(filters)
-        if filters.category is not None:
-            calls = tuple(
-                call for call in calls if any(c.category == filters.category for c in call.complaints)
-            )
-        # What each customer raised around the period, whoever took the
-        # call: repeats look back, First Call Resolution looks ahead.
-        history = self._calls(
-            ReportFilters(
-                filters.started_from - REPEAT_WINDOW_DAYS * SECONDS_PER_DAY,
-                filters.started_to + FCR_WINDOW_DAYS * SECONDS_PER_DAY,
-            )
-        )
-        raised = _raised_by_customer(history)
-        now = self._clock()
-        figures = [_call_figures(call, raised, now) for call in calls]
+        calls, figures = self._call_figures(filters)
 
         by_executive: dict[str | None, list[CallFigures]] = defaultdict(list)
         names: dict[str | None, str] = {}
@@ -219,6 +259,26 @@ class PerformanceService:
                 )
             ),
         )
+
+    def _call_figures(
+        self, filters: ReportFilters
+    ) -> tuple[tuple[ReportCall, ...], list[CallFigures]]:
+        calls = self._calls(filters)
+        if filters.category is not None:
+            calls = tuple(
+                call for call in calls if any(c.category == filters.category for c in call.complaints)
+            )
+        # What each customer raised around the period, whoever took the
+        # call: repeats look back, First Call Resolution looks ahead.
+        history = self._calls(
+            ReportFilters(
+                filters.started_from - REPEAT_WINDOW_DAYS * SECONDS_PER_DAY,
+                filters.started_to + FCR_WINDOW_DAYS * SECONDS_PER_DAY,
+            )
+        )
+        raised = _raised_by_customer(history)
+        now = self._clock()
+        return calls, [_call_figures(call, raised, now) for call in calls]
 
     def _calls(self, filters: ReportFilters) -> tuple[ReportCall, ...]:
         calls = self._source.calls(filters, self._max_calls + 1)

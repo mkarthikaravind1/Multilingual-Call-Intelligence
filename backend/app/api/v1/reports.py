@@ -14,6 +14,7 @@ from app.api.dependencies import (
 from app.api.security_dependencies import REPORT_READERS, require_roles
 from app.domain.conversation import CallDirection
 from app.domain.user import User
+from app.services.call_log_export import export_call_log
 from app.services.performance import PerformanceService
 from app.services.report_export import export_report, export_scorecard
 from app.services.report_layout import ReportLayout
@@ -306,6 +307,28 @@ async def export_performance_report(
             service.report(query.filters, query.bucket, query.tz_offset_minutes),
             file_format,
             query.tz_offset_minutes,
+        )
+    )
+    return Response(
+        content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/call-log/export")
+async def export_call_log_report(
+    file_format: Literal["csv", "xlsx"] = Query("xlsx", alias="format"),
+    query: _ReportQuery = Depends(),
+    service: PerformanceService = Depends(get_performance_service),
+    _: User = Depends(_READERS),
+) -> Response:
+    """Every call the filters match, one row each, with its ratings: the
+    handling rating (fixed rules), the AI's communication rating and the
+    estimates of satisfaction and churn risk."""
+    content, media_type, filename = await run_in_threadpool(
+        lambda: export_call_log(
+            service.call_log(query.filters), file_format, query.tz_offset_minutes
         )
     )
     return Response(

@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.ai.sentiment.provider import SentimentLabel
+from app.domain.communication_rating import CommunicationRating
 from app.domain.complaint_coverage import ComplaintCoverageStatus
 from app.domain.complaint_lifecycle_repository import ComplaintLifecycleRepository
 from app.domain.conversation import CallDirection
@@ -131,6 +132,12 @@ class ReportCall:
     tone_end: SentimentLabel | None = None
     # Time the customer was kept on hold.
     hold_seconds: float = 0.0
+    # None: the call has not ended.
+    end_time: float | None = None
+    # The languages spoken, as the summary found them.
+    languages: tuple[str, ...] = ()
+    # How the executive spoke, as an AI model rated it; None: not rated yet.
+    communication: CommunicationRating | None = None
 
 
 # Tones from the mildest to the harshest.
@@ -737,7 +744,9 @@ class InMemoryReportSource(ReportSource):
         call_customers: CallCustomerRepository | None = None,
         escalations: EscalationRepository | None = None,
         question_outcomes: QuestionOutcomeRepository | None = None,
+        communication_rating: Callable[[str], CommunicationRating | None] | None = None,
     ) -> None:
+        self._communication_rating = communication_rating
         self._question_outcomes = question_outcomes
         self._complaints = complaints
         self._call_customers = call_customers
@@ -812,6 +821,13 @@ class InMemoryReportSource(ReportSource):
                 tone_start=tones[0] if tones else None,
                 tone_end=tones[-1] if tones else None,
                 hold_seconds=conversation.hold_seconds,
+                end_time=conversation.end_time,
+                languages=() if summary is None else tuple(summary.languages),
+                communication=(
+                    None
+                    if self._communication_rating is None
+                    else self._communication_rating(conversation.call_id)
+                ),
                 customer_key=(
                     None if link is None else customer_key(link.customer_id, link.caller_number)
                 ),

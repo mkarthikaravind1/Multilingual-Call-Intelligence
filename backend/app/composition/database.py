@@ -81,6 +81,10 @@ from app.infrastructure.database.repositories.price_list_repository import (
 from app.services.price_list_repository import PriceListRepository
 from app.domain.location import LocationRepository
 from app.infrastructure.database.repositories.report_source import PostgresReportSource
+from app.infrastructure.database.repositories.communication_rating_repository import (
+    PostgresCommunicationRatingRepository,
+)
+from app.services.communication_rating_service import CommunicationRatingRepository
 from app.services.reporting import ReportSource
 from app.infrastructure.database.repositories.call_alert_repository import (
     PostgresCallAlertRepository,
@@ -152,6 +156,7 @@ class PostgresRepositories:
     backup: BackupRepository | None = None
     report_layout: ReportLayoutRepository | None = None
     call_numbers: CallNumbers | None = None
+    communication_rating: CommunicationRatingRepository | None = None
     # Read model over conversations, customers, escalations and complaints.
     call_listing: CallListingQuery | None = None
     session_factory: sessionmaker[Session] | None = None
@@ -197,6 +202,7 @@ def build_postgres_repositories(
         backup=PostgresBackupRepository(session_factory),
         report_layout=PostgresReportLayoutRepository(session_factory),
         call_numbers=PostgresCallNumbers(session_factory),
+        communication_rating=PostgresCommunicationRatingRepository(session_factory),
         session_factory=session_factory,
     )
 

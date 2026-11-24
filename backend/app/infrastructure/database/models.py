@@ -592,3 +592,19 @@ class PriceListVersionModel(Base):
     row_count: Mapped[int] = mapped_column(Integer, nullable=False)
     settings: Mapped[dict] = mapped_column(JSON, nullable=False)
     rows: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+
+
+class CommunicationRatingModel(Base):
+    # How the executive spoke on a call, as an AI model judged it (see
+    # app.domain.communication_rating). Keyed by call_id without a foreign
+    # key, like post_call_summaries.
+    __tablename__ = "communication_ratings"
+
+    call_id: Mapped[str] = mapped_column(String, primary_key=True)
+    overall: Mapped[str] = mapped_column(String, nullable=False)
+    politeness: Mapped[str] = mapped_column(String, nullable=False)
+    clarity: Mapped[str] = mapped_column(String, nullable=False)
+    empathy: Mapped[str] = mapped_column(String, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    rated_at: Mapped[float] = mapped_column(Float, nullable=False)

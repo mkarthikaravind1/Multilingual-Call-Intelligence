@@ -66,6 +66,7 @@ ALLOWED = {
     ("GET", "/reports/complaints/export"),
     ("GET", "/reports/performance"),
     ("GET", "/reports/performance/export"),
+    ("GET", "/reports/call-log/export"),
     ("GET", "/reports/calls/{call_id}/audit"),
     # What the report filters offer.
     ("GET", "/call-directory"),
@@ -145,6 +146,7 @@ def test_staff_are_let_in_where_they_were_before(api):
         "/api/v1/reports/complaints/export?started_from=0&started_to=86400&format=csv",
         "/api/v1/reports/performance?started_from=0&started_to=86400",
         "/api/v1/reports/performance/export?started_from=0&started_to=86400&format=csv",
+        "/api/v1/reports/call-log/export?started_from=0&started_to=86400&format=csv",
         "/api/v1/call-directory",
         "/api/v1/complaints/categories",
     ],

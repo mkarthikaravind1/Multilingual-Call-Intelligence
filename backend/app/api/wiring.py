@@ -124,7 +124,7 @@ from app.services.emerging_complaint_repository import (
 )
 from app.services.emerging_complaint_service import EmergingComplaintService
 from app.composition.providers import create_live_state_store
-from app.domain.conversation import ConversationStatus
+from app.domain.conversation import Conversation, ConversationStatus
 from app.observability.metrics import REGISTRY, Gauge
 from app.services.background_jobs import BackgroundJobRunner, PeriodicJob
 from app.services.live_analysis_scheduler import LiveAnalysisScheduler
@@ -179,6 +179,12 @@ from app.services.call_alerts import (
     QuestionOutcomeRepository,
 )
 from app.services.performance import PerformanceService
+from app.domain.communication_rating import CommunicationRating
+from app.services.communication_rating_service import (
+    CommunicationRatingRepository,
+    CommunicationRatingService,
+    InMemoryCommunicationRatingRepository,
+)
 from app.services.reporting import (
     MAX_REPORT_CALLS,
     InMemoryReportSource,
@@ -235,6 +241,9 @@ def build_api_services(
     backup_repository: BackupRepository | None = None,
     report_layout_repository: ReportLayoutRepository | None = None,
     call_numbers: CallNumbers | None = None,
+    communication_rating_repository: CommunicationRatingRepository | None = None,
+    # Rates how the executive spoke on a call; None: calls are not rated.
+    communication_rater: Callable[[Conversation], CommunicationRating | None] | None = None,
 ) -> ApiServices:
 
     """Build the services the live application uses.
@@ -360,6 +369,11 @@ def build_api_services(
         )
 
     # --- Reports (another read model over the same stores) ---
+    communication_rating_repository = (
+        communication_rating_repository
+        # In memory (tests): the calls held in memory too.
+        or InMemoryCommunicationRatingRepository(lambda: call_service.list_calls(100_000, 0))
+    )
     report_service = ReportService(
         # Complaints under the name their category has now.
         RenamingReportSource(
@@ -374,6 +388,7 @@ def build_api_services(
                 call_customer_repository,
                 escalation_repository,
                 question_outcome_repository,
+                communication_rating_repository.get,
             ),
             complaint_category_catalog.current_name,
         ),
@@ -381,6 +396,16 @@ def build_api_services(
         user_repository,
     )
     performance_service = PerformanceService(report_service.source, max_calls=MAX_REPORT_CALLS)
+    communication_rating_service = CommunicationRatingService(
+        communication_rating_repository,
+        call_service.get_call,
+        communication_rater or (lambda conversation: None),
+        calls_in_progress=lambda: call_service.count_calls_by_status().get(
+            ConversationStatus.ACTIVE, 0
+        ),
+        batch_size=settings.communication_rating_batch_size,
+        min_age_seconds=settings.post_call_repair_min_age_seconds,
+    )
 
     # --- Parts that are simply absent when not configured ---
     customer_summary_delivery_service = _optional(
@@ -547,6 +572,7 @@ def build_api_services(
         audit_log,
         ai_log,
         data_safety,
+        communication_rating_service if communication_rater is not None else None,
     )
     telephony_provider = _optional(
         lambda: create_telephony_provider(settings), "Telephony provider is not available"
@@ -870,6 +896,7 @@ def _build_background_jobs(
     audit_log: AuditLog | None = None,
     ai_log: AiLog | None = None,
     data_safety: DataSafety | None = None,
+    communication_rating_service: CommunicationRatingService | None = None,
 ) -> BackgroundJobRunner:
     """The periodic jobs; one with interval 0 is not run."""
     stale_call_sweeper = StaleCallSweeper(
@@ -931,6 +958,13 @@ def _build_background_jobs(
                 "ai_log_retention",
                 settings.log_retention_sweep_seconds if ai_log else 0.0,
                 lambda: ai_log.purge_expired(),
+            ),
+            PeriodicJob(
+                "communication_rating",
+                settings.communication_rating_interval_seconds
+                if communication_rating_service
+                else 0.0,
+                lambda: communication_rating_service.run(),
             ),
             PeriodicJob(
                 "live_alert_sweep",
