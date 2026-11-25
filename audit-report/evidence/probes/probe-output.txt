@@ -1,0 +1,29 @@
+PROBE squat create 201
+PROBE next normal call 409 {"detail":"A call already exists with id: 'CALL-000001'"}
+.PROBE odd call ids {'xxxxxxxxxxxxxxxxxxxx': 201, '../../etc/passwd': 201, 'CALL-கா': 201, ' ': 422, 'a?b#c': 201}
+.PROBE start_time future/negative 201 201
+.PROBE icr_b on icr_a call read/inject/ticket/hold/resume/complete 200 200 200 200 200 200
+.PROBE role boundaries {'icr->admin users': 403, 'icr->audit log': 403, 'icr->reports': 403, 'icr->escalations': 403, 'icr->price list': 403, 'sup->admin users': 403, 'admin->start call': 403, 'anon->calls': 401, 'anon->metrics': 200, 'anon->ready': 200}
+.PROBE admin reads live call 403
+.PROBE forged tokens {'alg none': 401, 'wrong key': 401, 'expired': 401, 'purpose stream': 401, 'no exp': 200, 'sub int': 401}
+PROBE token without exp accepted: 200
+.PROBE logout endpoint 404
+.PROBE 2MB transcript 200 5000 languages 200
+.PROBE utterance to completed call 500 Internal Server Error
+.PROBE end before start 422
+.PROBE unicode statuses {'tamil': 200, 'hindi': 200, 'zwj': 200, 'emoji': 200, 'nul': 200, 'rtl override': 200}
+PROBE tamil round-trip ok: True nul stored: True
+.PROBE live ws {'no ticket': 4401, 'other call': 4401, 'icr_b injects via ws': 'analysis', 'reused ticket': 4401}
+.PROBE telephony stream {'no token': 4401, 'other call token': 4401, 'two streams same token': 'both accepted'}
+.PROBE plivo unsigned/bad/first/replay/tampered 403 403 200 200 403
+PROBE replay response carries stream token: True
+PROBE same nonce, new CallUUID 200
+.PROBE sequential wrong logins [401, 401, 401, 401, 401, 429, 429]
+PROBE parallel burst: 401s = 20 429s = 0
+.PROBE correct password after 5 attacker failures 429
+.PROBE weak passwords accepted 201 201
+.PROBE api security headers {'content-security-policy': None, 'x-frame-options': None, 'x-content-type-options': None, 'referrer-policy': None, 'strict-transport-security': None}
+PROBE CORS evil origin 400 None
+.PROBE malformed json 422 {"detail":[{"type":"json_invalid","loc":["body",1],"msg":"JSON decode error","input":{},"ctx":{"error":"Expecting property name enclosed in double quotes"}}]}
+.PROBE llm down: first 500 stored lines 1 retry 409 complete 200
+21 passed, 3 warnings in 65.58s (0:01:05)

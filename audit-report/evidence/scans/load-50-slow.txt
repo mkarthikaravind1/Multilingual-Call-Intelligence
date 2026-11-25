@@ -1,0 +1,12 @@
+Service estimates will use the price-list keywords only: Unsupported LLM provider: 'not_configured'. Available: ['groq'].
+LIVE_ANALYSIS_MODE=combined needs the LLM complaint and sentiment providers; using separate requests
+Telephony provider is not available: Plivo auth token is not configured.
+50 calls at once, 45 s each
+  calls completed        50 of 50
+  calls that failed      0
+  speech transcribed     600 of 550 stretches; 50 of 50 calls had (nearly) all of theirs
+  finishing time         median 22.6 s, 95% within 24.5 s, worst 24.7 s
+  first analysis         median 73.0 s, 95% within 87.4 s, worst 87.4 s  (10 of 10 followed calls got one)
+  Live Calls page        median 0.2 s, 95% within 13.3 s, worst 13.3 s; 0 failed loads
+  sender lag             worst 0.5 s
+  verdict                DID NOT keep up
