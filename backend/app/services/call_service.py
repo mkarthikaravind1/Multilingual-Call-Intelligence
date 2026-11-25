@@ -1,7 +1,15 @@
 from app.domain.call_number import CallNumbers, InMemoryCallNumbers, format_call_id
-from app.domain.conversation import CallDirection, Conversation, ConversationStatus
+from app.domain.conversation import (
+    CallDirection,
+    Conversation,
+    ConversationAlreadyExistsError,
+    ConversationStatus,
+)
 from app.domain.utterance import Utterance
 from app.services.conversation_service import ConversationCompletion, ConversationService
+
+# How many taken call numbers in a row are skipped before giving up.
+_NUMBER_ATTEMPTS = 20
 
 
 class CallService:
@@ -16,6 +24,30 @@ class CallService:
     def new_call_id(self) -> str:
         """The id for a call about to start: "CALL-" and the next number."""
         return format_call_id(self._call_numbers.next())
+
+    def start_numbered_call(
+        self,
+        start_time: float = 0.0,
+        direction: CallDirection | None = None,
+        location_id: str | None = None,
+        executive_user_id: str | None = None,
+    ) -> Conversation:
+        """Start a call under the next call number. A number some call
+        already has (a client could choose such ids before they were
+        refused) is skipped rather than failing the new call."""
+        for attempt in range(_NUMBER_ATTEMPTS):
+            try:
+                return self.start_call(
+                    self.new_call_id(),
+                    start_time,
+                    direction=direction,
+                    location_id=location_id,
+                    executive_user_id=executive_user_id,
+                )
+            except ConversationAlreadyExistsError:
+                if attempt == _NUMBER_ATTEMPTS - 1:
+                    raise
+        raise AssertionError("unreachable")
 
     def start_call(
         self,

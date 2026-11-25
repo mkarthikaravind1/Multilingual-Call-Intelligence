@@ -11,6 +11,7 @@ from app.api.v1.live_schemas import (
     LiveUtteranceMessage,
 )
 from app.api.v1.mappers import to_analysis_response, to_utterance
+from app.domain.conversation import ConversationAlreadyCompletedError
 from app.services.call_service import CallService
 from app.services.call_workflow_service import CallWorkflowService
 from app.services.conversation_service import ConversationNotFoundError
@@ -81,6 +82,8 @@ class LiveCallHandler:
             )
         except ConversationNotFoundError as exc:
             return _error(call_id, LiveErrorCode.CALL_NOT_FOUND, str(exc))
+        except ConversationAlreadyCompletedError:
+            return _error(call_id, LiveErrorCode.INVALID_UTTERANCE, "The call has already ended.")
         except ValueError as exc:
             return _error(call_id, LiveErrorCode.INVALID_UTTERANCE, str(exc))
         except Exception:

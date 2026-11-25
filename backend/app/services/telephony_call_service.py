@@ -105,14 +105,12 @@ class TelephonyCallService:
                 existing,
             )
             return existing
-        call_id = self._call_service.new_call_id()
-        self._call_service.start_call(
-            call_id,
+        call_id = self._call_service.start_numbered_call(
             self._clock(),
             direction=route.direction,
             location_id=route.location_id,
             executive_user_id=route.executive_user_id,
-        )
+        ).call_id
         self._mapping_repository.save(
             TelephonyCallMapping(
                 provider=provider,

@@ -256,12 +256,15 @@ def start_call(
         caller_number = call_customer_service.normalize(payload.caller_number)
     start_time = time.time() if payload.start_time is None else payload.start_time
     # A call started here is taken by whoever is signed in, at their location.
-    call = call_service.start_call(
-        payload.call_id or call_service.new_call_id(),
-        start_time,
+    who = dict(
         direction=payload.direction,
         location_id=user.location_id,
         executive_user_id=user.user_id,
+    )
+    call = (
+        call_service.start_call(payload.call_id, start_time, **who)
+        if payload.call_id
+        else call_service.start_numbered_call(start_time, **who)
     )
     if call_customer_service is not None and caller_number is not None:
         call_customer_service.record_caller(call.call_id, caller_number)
@@ -285,7 +288,9 @@ def add_utterance(
     category_names=Depends(get_category_names),
     _: User = Depends(get_current_user),
 ) -> CallAnalysisResponse:
-    result = workflow_service.process_utterance(call_id, to_utterance(payload))
+    result = workflow_service.process_utterance(
+        call_id, to_utterance(payload), keep_line_if_analysis_fails=True
+    )
     return to_analysis_response(call_id, result, category_names)
 
 @router.get("/{call_id}/analysis", response_model=CallAnalysisResponse)

@@ -197,14 +197,14 @@ def test_each_complaint_carries_its_call_icr_and_the_customers_words():
     app = _app()
     # The ICR who starts the call is the call's ICR.
     icr, _ = _signed_in(app, UserRole.ICR, name="Priya")
-    started = icr.post("/api/v1/calls", json={"call_id": "CALL-7", "start_time": 1000.0})
+    started = icr.post("/api/v1/calls", json={"call_id": "call-7", "start_time": 1000.0})
     assert started.status_code == 201
-    _say(icr, "CALL-7", 0, "The bill was 4000 more than the estimate.", "CUSTOMER")
-    _say(icr, "CALL-7", 1, "Let me check the bill for you.", "ICR")
-    _say(icr, "CALL-7", 2, "And the bill had a charge I never agreed to.", "CUSTOMER")
+    _say(icr, "call-7", 0, "The bill was 4000 more than the estimate.", "CUSTOMER")
+    _say(icr, "call-7", 1, "Let me check the bill for you.", "ICR")
+    _say(icr, "call-7", 2, "And the bill had a charge I never agreed to.", "CUSTOMER")
 
     (item,) = icr.get("/api/v1/complaints").json()
-    assert item["call_id"] == "CALL-7"
+    assert item["call_id"] == "call-7"
     assert item["icr_name"] == "Priya"
     assert item["call_started_at"] == 1000.0
     assert item["customer_lines"] == [
@@ -213,18 +213,18 @@ def test_each_complaint_carries_its_call_icr_and_the_customers_words():
     ]
 
     # The same details on one complaint, after a status change, and on the call page.
-    assert icr.get("/api/v1/complaints/CALL-7:Cost").json()["icr_name"] == "Priya"
-    saved = icr.post("/api/v1/complaints/CALL-7:Cost/status", json={"status": "unresolved"})
+    assert icr.get("/api/v1/complaints/call-7:Cost").json()["icr_name"] == "Priya"
+    saved = icr.post("/api/v1/complaints/call-7:Cost/status", json={"status": "unresolved"})
     assert saved.json()["customer_lines"] == item["customer_lines"]
-    (on_call,) = icr.get("/api/v1/calls/CALL-7/complaints").json()["complaints"]
+    (on_call,) = icr.get("/api/v1/calls/call-7/complaints").json()["complaints"]
     assert on_call["icr_name"] == "Priya"
 
 
 def test_a_call_without_a_start_or_tagged_lines_still_lists_its_complaint():
     app = _app(name_lines=False)
     icr, _ = _signed_in(app, UserRole.ICR)
-    assert icr.post("/api/v1/calls", json={"call_id": "CALL-8"}).status_code == 201
-    _say(icr, "CALL-8", 0, "My bill is wrong.", "CUSTOMER")
+    assert icr.post("/api/v1/calls", json={"call_id": "call-8"}).status_code == 201
+    _say(icr, "call-8", 0, "My bill is wrong.", "CUSTOMER")
 
     (item,) = icr.get("/api/v1/complaints").json()
     # No display name: the ICR's email; start time 0 means not recorded.

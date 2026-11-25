@@ -139,8 +139,10 @@ def test_an_unusable_answer_is_asked_for_once_more_saying_so(caplog):
     assert result == [1]
     assert llm.prompts == ["Q", "Q" + RETRY_NOTE]
     assert _counts("test") == (recovered + 1, dropped)
-    # The log shows what the model actually said.
-    assert "I think the customer is upset" in caplog.text
+    # The log says how the answer went wrong, never its words: they can
+    # repeat what the customer said (the AI log keeps the whole answer).
+    assert "I think the customer is upset" not in caplog.text
+    assert "29 characters, starting with 'I'" in caplog.text
 
 
 def test_two_unusable_answers_give_up_without_a_third_request():

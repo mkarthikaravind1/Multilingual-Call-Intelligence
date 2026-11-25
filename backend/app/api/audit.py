@@ -43,6 +43,7 @@ RECORDED_READS = frozenset(
         "/calls/{call_id}/recording/audio",
         "/reports/complaints/export",
         "/reports/performance/export",
+        "/reports/call-log/export",
         "/price-list/export",
         "/learning/training-data/export",
         "/admin/audit-log",

@@ -25,7 +25,9 @@ def build_engine(settings: Settings | None = None) -> Engine:
             "(see .env.example) before starting the application."
         )
 
-    return create_engine(url, pool_pre_ping=True, future=True)
+    # hide_parameters: a failed statement's error (which is logged) leaves
+    # out the values, which can be what a customer said or their number.
+    return create_engine(url, pool_pre_ping=True, future=True, hide_parameters=True)
 
 
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:

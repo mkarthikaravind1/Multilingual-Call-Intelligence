@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from app.domain.conversation import (
     CallOnHoldError,
+    ConversationAlreadyCompletedError,
     ConversationAlreadyExistsError,
     UtteranceIdInUseError,
 )
@@ -34,6 +35,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: ConversationNotFoundError
     ) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+    @app.exception_handler(ConversationAlreadyCompletedError)
+    async def handle_call_already_completed(
+        request: Request, exc: ConversationAlreadyCompletedError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": "The call has already ended."})
 
     @app.exception_handler(ConversationAlreadyExistsError)
     async def handle_call_already_exists(

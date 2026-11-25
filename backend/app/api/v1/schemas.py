@@ -1,6 +1,9 @@
+import re
+import time
 from decimal import Decimal
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from app.ai.sentiment.provider import SentimentLabel
 from app.domain.call_alert import CallAlertType, QuestionOutcomeChoice
 from app.domain.call_customer import CustomerMatchStatus
@@ -19,13 +22,58 @@ class _Request(BaseModel):
 class _Response(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+
+# ---- Limits on what a client may send ----
+# Ids end up in URLs, file names and logs: plain characters only.
+MAX_ID_LENGTH = 64
+_ID_PATTERN = r"^[A-Za-z0-9._:-]+$"
+# One line of speech. Live lines are a few seconds long; a typed line is
+# never pages long. Every line is sent to the AI again with each analysis.
+MAX_TRANSCRIPT_CHARS = 4000
+MAX_LINE_LANGUAGES = 5
+# How far ahead of the server's clock a time sent by a client may be.
+MAX_SECONDS_AHEAD = 86400.0
+# The form of the ids the server gives calls (see app.domain.call_number).
+_SERVER_CALL_ID = re.compile(r"^CALL-\d+$")
+# Control characters (tab and line breaks are fine) and the characters that
+# reverse the direction text is shown in. Zero-width joiners stay allowed:
+# Malayalam and Kannada are written with them.
+_UNSAFE_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f‪-‮⁦-⁩]")
+
+
+def _not_far_ahead(value: float | None) -> float | None:
+    if value is not None and value > time.time() + MAX_SECONDS_AHEAD:
+        raise ValueError("must not be more than a day ahead of the server's clock")
+    return value
+
+
+def _client_call_id(value: str | None) -> str | None:
+    if value is not None and _SERVER_CALL_ID.match(value):
+        raise ValueError(
+            "ids of the form CALL-<number> are given by the server; leave call_id out"
+        )
+    return value
+
+
+def _safe_text(value: str) -> str:
+    if _UNSAFE_TEXT.search(value):
+        raise ValueError("must not contain control or text-direction characters")
+    return value
+
+
+ClientId = Annotated[str, Field(min_length=1, max_length=MAX_ID_LENGTH, pattern=_ID_PATTERN)]
+# A time in seconds: never negative, NaN or infinite, nor far in the future.
+ClientTime = Annotated[float, Field(ge=0, allow_inf_nan=False), AfterValidator(_not_far_ahead)]
+
+
 class StartCallRequest(_Request):
     # Left out (as the web app does): the server gives the call the next
-    # number, "CALL-000123".
-    call_id: str | None = Field(default=None, min_length=1)
+    # number, "CALL-000123". A client's own id may not take that form, or
+    # it could take a number the server is about to give another call.
+    call_id: Annotated[ClientId | None, AfterValidator(_client_call_id)] = None
     # null: now, by the server's clock. The web app sends null: a PC's
     # clock can be minutes off, and phone calls start on the server's.
-    start_time: float | None = 0.0
+    start_time: ClientTime | None = 0.0
     # Optional: the customer's number when it is known up front.
     caller_number: str | None = Field(default=None, min_length=1, max_length=32)
     # Whether the customer called (the default) or was called.
@@ -104,17 +152,19 @@ class CallCustomerResponse(_Response):
     service_history: list[ServiceRecordResponse]
 
 class UtteranceRequest(_Request):
-    utterance_id: str = Field(min_length=1)
-    transcript: str = Field(min_length=1)
+    utterance_id: ClientId
+    transcript: Annotated[
+        str, Field(min_length=1, max_length=MAX_TRANSCRIPT_CHARS), AfterValidator(_safe_text)
+    ]
     speaker_role: SpeakerRole
-    languages: list[str] = Field(min_length=1)
-    start_time: float
-    end_time: float
+    languages: list[str] = Field(min_length=1, max_length=MAX_LINE_LANGUAGES)
+    start_time: ClientTime
+    end_time: ClientTime
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
 
 class CompleteCallRequest(_Request):
     # Left out (or null): now, by the server's clock.
-    end_time: float | None = None
+    end_time: ClientTime | None = None
 
 class UtteranceResponse(_Response):
     utterance_id: str
@@ -141,7 +191,7 @@ class HoldPeriodResponse(_Response):
 
 class HoldRequest(_Request):
     # Left out (or null): now, by the server's clock.
-    at: float | None = None
+    at: ClientTime | None = None
 
 
 class CallResponse(_Response):

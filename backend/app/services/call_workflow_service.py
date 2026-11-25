@@ -193,15 +193,34 @@ class CallWorkflowService:
         self,
         call_id: str,
         utterance: Utterance,
+        keep_line_if_analysis_fails: bool = False,
     ) -> CallAnalysisResult:
         """Store the utterance and analyse the call, in one step. A line
         entered by hand comes this way: refused while the call is on hold
-        (CallOnHoldError), as its audio would be."""
+        (CallOnHoldError), as its audio would be.
+
+        keep_line_if_analysis_fails: when the AI analysis fails after the
+        line was stored, answer with the call's last analysis instead of
+        raising, so the caller does not take a stored line for a lost one
+        (and send it again, which is refused as a duplicate). The next line
+        is analysed as usual."""
         conversation = self.record_utterance(call_id, utterance, by_hand=True)
         if conversation.status == ConversationStatus.COMPLETED:
             result = self._read_completed_analysis(conversation)
         else:
-            result = self._analyze_and_store(conversation)
+            try:
+                result = self._analyze_and_store(conversation)
+            except Exception:
+                if not keep_line_if_analysis_fails:
+                    raise
+                logger.exception(
+                    "Analysis failed for call %r; line %r was kept",
+                    call_id,
+                    utterance.utterance_id,
+                )
+                return self._with_indicators(
+                    conversation, self._read_active_analysis(conversation)
+                )
         self._record_learning(call_id, result)
         return self._with_indicators(conversation, result)
 

@@ -89,12 +89,14 @@ class SpyWorkflowService(CallWorkflowService):
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
 
-    def process_utterance(self, call_id: str, utterance: Utterance) -> CallAnalysisResult:
+    def process_utterance(
+        self, call_id: str, utterance: Utterance, **options
+    ) -> CallAnalysisResult:
         self.received.append((call_id, utterance))
         if self._fail_first is not None:
             error, self._fail_first = self._fail_first, None
             raise error
-        return self._inner.process_utterance(call_id, utterance)
+        return self._inner.process_utterance(call_id, utterance, **options)
 
 
 def _setup(

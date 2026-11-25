@@ -373,13 +373,17 @@ def test_routes_are_only_available_under_api_v1():
 
     assert client.post("/calls", json={"call_id": CALL_ID}).status_code == 404
 
-def test_unexpected_provider_error_returns_500():
+def test_a_provider_error_keeps_the_line_and_does_not_fail_the_request():
+    # The line is stored before the analysis runs: answering 500 would make
+    # the client send it again, which is refused as a duplicate.
     client = _client(error=RuntimeError("provider failed"), raise_server_exceptions=False)
     _start_call(client)
 
     response = client.post(f"{BASE}/{CALL_ID}/utterances", json=_utterance())
 
-    assert response.status_code == 500
+    assert response.status_code == 200
+    assert response.json()["call_id"] == CALL_ID
+    assert client.get(f"{BASE}/{CALL_ID}").json()["utterance_count"] == 1
 
 
 def test_list_calls_is_empty_without_calls():

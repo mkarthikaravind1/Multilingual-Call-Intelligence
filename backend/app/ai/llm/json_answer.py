@@ -25,8 +25,6 @@ RETRY_NOTE = (
     "\n\nYour previous answer to this request could not be read as the JSON asked for "
     "above. Answer again with ONLY that JSON, complete and valid, and nothing else."
 )
-# How much of an unusable answer is logged, to show what went wrong.
-_EXCERPT_CHARS = 300
 _OPENING_BRACKET = re.compile(r"[\[{]")
 
 
@@ -85,10 +83,10 @@ def ask_for_json(
     except UnusableAnswer as exc:
         llm_client.report_unusable(response, str(exc))
         logger.warning(
-            "Unusable LLM %s answer (%s); asking once more. Answer began: %s",
+            "Unusable LLM %s answer (%s); asking once more. %s",
             task,
             exc,
-            _excerpt(response.text),
+            _describe(response.text),
         )
 
     try:
@@ -100,10 +98,10 @@ def ask_for_json(
         llm_client.report_unusable(response, str(exc))
         LLM_UNUSABLE_ANSWERS.inc(task, "dropped")
         logger.warning(
-            "Unusable LLM %s answer again (%s); giving up. Answer began: %s",
+            "Unusable LLM %s answer again (%s); giving up. %s",
             task,
             exc,
-            _excerpt(response.text),
+            _describe(response.text),
         )
         raise
     except Exception:
@@ -113,7 +111,11 @@ def ask_for_json(
     return result
 
 
-def _excerpt(text: Any) -> str:
+def _describe(text: Any) -> str:
+    """What the log says about an unusable answer: its size and how it
+    starts, never its words, which can repeat what the customer said (the
+    AI log keeps the whole answer, for as long as it keeps prompts)."""
     if not isinstance(text, str):
-        return repr(text)
-    return repr(text[:_EXCERPT_CHARS]) + ("..." if len(text) > _EXCERPT_CHARS else "")
+        return f"Answer was {type(text).__name__}, not text."
+    start = text.lstrip()[:1]
+    return f"Answer was {len(text)} characters, starting with {start!r}."

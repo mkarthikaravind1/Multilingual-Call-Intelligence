@@ -32,7 +32,14 @@ def create_access_token(
 def decode_access_token(token: str, settings: Settings | None = None) -> dict:
     settings = settings or get_settings()
     try:
-        payload = jwt.decode(token, settings.auth_secret_key, algorithms=[_ALGORITHM])
+        payload = jwt.decode(
+            token,
+            settings.auth_secret_key,
+            algorithms=[_ALGORITHM],
+            # Every session token we issue has these; one without an expiry
+            # would never stop working.
+            options={"require": ["exp", "iat", "sub"]},
+        )
     except jwt.PyJWTError as exc:
         raise TokenError("Invalid or expired token.") from exc
     # Purpose-bound tokens (stream tokens, live-call tickets) share the
