@@ -877,6 +877,11 @@
   border-top: 1px solid var(--color-border);
 }
 
+.live-call__dialer-notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .live-call__dialer-hint {
   flex-basis: 100%;
   margin: 0;

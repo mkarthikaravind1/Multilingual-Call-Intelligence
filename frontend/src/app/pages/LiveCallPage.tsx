@@ -10,6 +10,7 @@ import type { EscalationViewModel } from '../features/escalation/types/view-mode
 import { callRestService } from '../features/live-call/services/callRestService'
 import { CallHeader } from '../features/live-call/components/CallHeader'
 import { ClickToCallForm } from '../features/live-call/components/ClickToCallForm'
+import { NoDialNotice } from '../features/live-call/components/NoDialNotice'
 import { AlertsPanel } from '../features/live-call/components/AlertsPanel'
 import { ComplaintPanel } from '../features/live-call/components/ComplaintPanel'
 import {
@@ -126,9 +127,12 @@ export function LiveCallPage() {
   const [isStarting, setIsStarting] = useState(false)
   const [startError, setStartError] = useState<string | null>(null)
   // Start new call rings real phones when the phone system and this user's
-  // dial target allow it; otherwise it opens a call to fill in by hand.
+  // dial target allow it; otherwise it says why, and a call is opened only
+  // when the user asks to record one without dialling.
   const [canPlaceCalls, setCanPlaceCalls] = useState(false)
-  const [isDialling, setIsDialling] = useState(false)
+  // Why calls cannot be placed; null until known or when it could not be checked.
+  const [noDialReason, setNoDialReason] = useState<string | null>(null)
+  const [startPanel, setStartPanel] = useState<'none' | 'dial' | 'no-dial'>('none')
 
   useEffect(() => {
     let cancelled = false
@@ -137,34 +141,40 @@ export function LiveCallPage() {
       .then((status) => {
         if (!cancelled) {
           setCanPlaceCalls(status.available)
+          setNoDialReason(status.reason)
         }
       })
       .catch(() => {
-        // Roles that take no calls, or an older server: the manual call stays.
+        // An older server: the notice says it could not be checked.
       })
     return () => {
       cancelled = true
     }
   }, [])
 
-  const startNewCall = useCallback(async () => {
+  const startNewCall = useCallback(() => {
     setStartError(null)
+    setStartPanel(canPlaceCalls ? 'dial' : 'no-dial')
+  }, [canPlaceCalls])
 
-    if (canPlaceCalls) {
-      setIsDialling(true)
-      return
-    }
+  const closeStartPanel = useCallback(() => {
+    setStartPanel('none')
+    setStartError(null)
+  }, [])
 
+  const recordWithoutDialling = useCallback(async () => {
     setIsStarting(true)
+    setStartError(null)
     try {
       const created = await callRestService.startManualCall()
+      setStartPanel('none')
       openLiveCall(created.call_id)
     } catch (err) {
       setStartError(toUserErrorMessage(err, 'Unable to start a new call.'))
     } finally {
       setIsStarting(false)
     }
-  }, [canPlaceCalls, openLiveCall])
+  }, [openLiveCall])
 
   const callCustomer = useCallback(
     async (customerNumber: string) => {
@@ -173,7 +183,7 @@ export function LiveCallPage() {
 
       try {
         const created = await callRestService.startClickToCall(customerNumber)
-        setIsDialling(false)
+        setStartPanel('none')
         openLiveCall(created.call_id)
       } catch (err) {
         setStartError(toUserErrorMessage(err, 'Unable to call the customer.'))
@@ -194,9 +204,7 @@ export function LiveCallPage() {
         isCompleting={liveCall.isCompleting}
         isStarting={isStarting}
         isLiveSession={isLiveSession}
-        onStartCall={() => {
-          void startNewCall()
-        }}
+        onStartCall={startNewCall}
         onCompleteCall={() => {
           void liveCall.completeCall()
         }}
@@ -217,16 +225,23 @@ export function LiveCallPage() {
           }
         }
       >
-        {isDialling && (
+        {startPanel === 'dial' && (
           <ClickToCallForm
             isCalling={isStarting}
             onCall={(customerNumber) => {
               void callCustomer(customerNumber)
             }}
-            onCancel={() => {
-              setIsDialling(false)
-              setStartError(null)
+            onCancel={closeStartPanel}
+          />
+        )}
+        {startPanel === 'no-dial' && (
+          <NoDialNotice
+            reason={noDialReason}
+            isStarting={isStarting}
+            onRecordWithoutDialling={() => {
+              void recordWithoutDialling()
             }}
+            onCancel={closeStartPanel}
           />
         )}
         {canManageEscalations && <TestAudioPanel replay={testAudio} />}
@@ -278,8 +293,9 @@ export function LiveCallPage() {
                   </>
                 ) : (
                   <>
-                    Press <strong>Start new call</strong> when the conversation
-                    begins.
+                    Your account cannot ring phones from here. Press{' '}
+                    <strong>Start new call</strong> to see why, or to record a
+                    call taken on another phone.
                   </>
                 )}{' '}
                 The transcript, complaints, tone and suggested questions update
