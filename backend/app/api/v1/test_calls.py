@@ -23,6 +23,7 @@ from app.domain.user import User, UserRole
 from app.security.stream_token import create_stream_token
 from app.services.call_routing_service import CallRoute
 from app.services.call_workflow_service import CallWorkflowService
+from app.services.provider_pool import run_on_provider_pool
 from app.services.telephony_call_service import TelephonyCallService
 from app.telephony.provider import CallProviderStatus, CallStatusEvent, InboundCallEvent
 
@@ -118,6 +119,7 @@ async def end_test_call(
     # audio first, then complete the call and run post-call processing.
     if await run_in_threadpool(telephony_call_service.call_awaiting_stream_drain, event):
         background_tasks.add_task(
+            run_on_provider_pool,
             telephony_call_service.complete_after_stream_drains,
             event,
             workflow_service.process_completed_call,
@@ -127,7 +129,7 @@ async def end_test_call(
             telephony_call_service.handle_status_event,
             event,
             lambda call_id: background_tasks.add_task(
-                workflow_service.process_completed_call, call_id
+                run_on_provider_pool, workflow_service.process_completed_call, call_id
             ),
         )
     return Response(status_code=status.HTTP_202_ACCEPTED)

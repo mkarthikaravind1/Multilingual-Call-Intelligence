@@ -7,6 +7,7 @@ from typing import Any
 from app.ai.learning_guidance import format_learning_guidance
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, decode_json
+from app.ai.llm.transcript import fit_lines
 from app.ai.question.provider import (
     OpenComplaint,
     QuestionGenerationContext,
@@ -382,10 +383,12 @@ class LLMQuestionProvider(QuestionSuggestionProvider):
     @staticmethod
     def _conversation_text(context: QuestionGenerationContext) -> str:
         # Who said what, so the model can see what the customer already told.
-        return "\n".join(
-            f"{u.speaker_role.value}: {text}"
-            for u in context.utterances
-            if (text := u.transcript.strip())
+        return fit_lines(
+            [
+                f"{u.speaker_role.value}: {text}"
+                for u in context.utterances
+                if (text := u.transcript.strip())
+            ]
         )
 
     def _build_request(self, context: QuestionGenerationContext) -> LLMRequest:

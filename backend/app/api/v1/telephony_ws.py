@@ -59,6 +59,7 @@ from app.observability.metrics import (
     TELEPHONY_STREAMS_OPEN,
 )
 from app.security.stream_token import is_test_call_stream, is_valid_stream_token
+from app.services.provider_pool import run_on_provider_pool
 from app.telephony.plivo.provider import parse_plivo_media_stream_event
 from app.telephony.provider import (
     TRACKS,
@@ -88,6 +89,11 @@ COMPLETION_CHECK_SECONDS = 1.0
 # At the end of a stream, how long the streaming recogniser gets to answer
 # for what was still being said.
 STREAMING_FINISH_SECONDS = 3.0
+
+# Chunks of one stream waiting for transcription at most (a chunk is a few
+# seconds of speech, so this is several minutes behind); beyond it new
+# audio is dropped rather than held in memory (see _ChunkWorker.submit).
+MAX_PENDING_CHUNKS = 120
 
 
 @dataclass
@@ -593,6 +599,8 @@ class _ChunkWorker:
         ] = asyncio.Queue()
         # Each track numbers its chunks from 0, again after each "start".
         self._next_sequence: dict[str | None, int] = {}
+        # Whether new audio is being dropped (logged once per stretch).
+        self._dropping = False
         self._task = asyncio.create_task(self._run())
 
     def stream_started(self) -> None:
@@ -602,6 +610,21 @@ class _ChunkWorker:
         self._queue.put_nowait(_STREAM_STARTED)
 
     def submit(self, chunk: BufferedAudioChunk, is_final: bool, track: str | None = None) -> None:
+        if not is_final and self._queue.qsize() >= MAX_PENDING_CHUNKS:
+            # The recogniser has fallen minutes behind: holding on to more
+            # audio would only grow memory for speech shown far too late.
+            # Dropped before it takes a sequence number, so the chunks
+            # after it still follow on; a final chunk is always kept.
+            LIVE_CHUNKS.inc("mixed" if track is None else "tracks", "dropped")
+            if not self._dropping:
+                logger.warning(
+                    "Call %r: %d chunks are waiting for transcription; dropping new audio",
+                    self.call_id,
+                    self._queue.qsize(),
+                )
+            self._dropping = True
+            return
+        self._dropping = False
         sequence = self._next_sequence.get(track, 0)
         self._queue.put_nowait((chunk, sequence, is_final, track))
         self._next_sequence[track] = sequence + 1
@@ -622,7 +645,7 @@ class _ChunkWorker:
                 if item is None:
                     return
                 if item is _STREAM_STARTED:
-                    await run_in_threadpool(
+                    await run_on_provider_pool(
                         self._live_chunk_processing_service.stream_started, self.call_id
                     )
                     continue
@@ -730,7 +753,7 @@ async def _process_chunk(
         # Hold music, or the executive talking to someone else: not part
         # of the conversation, and not a sign of poor audio either. The
         # chunks after the hold still follow on from this one.
-        await run_in_threadpool(
+        await run_on_provider_pool(
             live_chunk_processing_service.skip_chunk,
             call_id,
             AudioChunk(
@@ -770,7 +793,7 @@ async def _transcribe_chunk(
 ) -> None:
     started = time.monotonic()
     try:
-        await run_in_threadpool(
+        await run_on_provider_pool(
             live_chunk_processing_service.process_chunk,
             call_id,
             AudioChunk(

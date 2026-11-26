@@ -140,6 +140,7 @@ from app.services.price_list_repository import (
     PriceListRepository,
 )
 from app.services.price_list_service import PriceListService
+from app.services.line_rate_limit import LineRateLimit
 from app.services.login_throttle import LoginLimits, LoginThrottle
 from app.domain.managed_category import (
     InMemoryManagedCategoryRepository,
@@ -615,6 +616,7 @@ def build_api_services(
                 window_seconds=settings.login_failure_window_seconds,
             ),
         ),
+        line_rate_limit=LineRateLimit(live_state_store, settings.hand_lines_per_minute),
         user_repository=user_repository,
         telephony_provider=telephony_provider,
         telephony_call_service=telephony_call_service,

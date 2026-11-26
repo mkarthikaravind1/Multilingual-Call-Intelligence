@@ -3,6 +3,7 @@ import logging
 import re
 
 from app.ai.llm.client import LLMClient, LLMRateLimitedError, LLMRequest
+from app.ai.llm.transcript import fit_lines
 from app.ai.summary.language_utils import extract_languages
 from app.ai.summary.provider import PostCallSummaryRequest, SummaryGenerationProvider
 from app.core.constants import COMPLAINT_CATEGORIES
@@ -79,9 +80,11 @@ class LLMPostCallSummaryProvider(SummaryGenerationProvider):
         return self._build_summary(request, payload)
 
     def _build_prompt(self, request: PostCallSummaryRequest) -> str:
-        transcript = "\n".join(
-            f"[{utterance.speaker_role.value}] {utterance.transcript}"
-            for utterance in request.conversation.utterances
+        transcript = fit_lines(
+            [
+                f"[{utterance.speaker_role.value}] {utterance.transcript}"
+                for utterance in request.conversation.utterances
+            ]
         )
         detected = ", ".join(
             f"{coverage.category} ({coverage.status.name.lower()})"

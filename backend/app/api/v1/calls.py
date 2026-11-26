@@ -11,6 +11,7 @@ from app.api.dependencies import (
     get_user_repository,
     get_call_customer_service,
     get_call_listing,
+    get_line_rate_limit,
     get_call_service,
     get_category_names,
     get_live_calls,
@@ -55,6 +56,11 @@ from app.domain.conversation import (
 )
 from app.domain.sentiment import SentimentLabel
 from app.domain.user_repository import UserRepository
+from app.services.line_rate_limit import (
+    TOO_MANY_LINES_DETAIL,
+    LineRateLimit,
+)
+from app.services.line_rate_limit import WINDOW_SECONDS as LINE_LIMIT_WINDOW_SECONDS
 from app.services.location_service import LocationService
 from app.services.call_customer_service import CallCustomerService
 from app.services.call_listing import CallListFilters, CallListingQuery
@@ -287,8 +293,15 @@ def add_utterance(
     payload: UtteranceRequest,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
     category_names=Depends(get_category_names),
-    _: User = Depends(get_call_changer),
+    line_limit: LineRateLimit | None = Depends(get_line_rate_limit),
+    user: User = Depends(get_call_changer),
 ) -> CallAnalysisResponse:
+    if line_limit is not None and not line_limit.allow(user.user_id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=TOO_MANY_LINES_DETAIL,
+            headers={"Retry-After": str(int(LINE_LIMIT_WINDOW_SECONDS))},
+        )
     result = workflow_service.process_utterance(
         call_id, to_utterance(payload), keep_line_if_analysis_fails=True
     )

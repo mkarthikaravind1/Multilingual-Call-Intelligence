@@ -12,6 +12,8 @@ class LiveErrorCode(str, Enum):
     CALL_NOT_FOUND = "call_not_found"
     # The viewer may watch the call but not add lines to it.
     FORBIDDEN = "forbidden"
+    # Too many lines typed in a minute (see LineRateLimit).
+    RATE_LIMITED = "rate_limited"
     INTERNAL_ERROR = "internal_error"
 
 

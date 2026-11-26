@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     # Retries on rate limits (429) and server errors, waiting as long as
     # Groq asks ("try again in ...") between them.
     groq_max_retries: int = 4
+    # The longest one request to Groq may take, each try. Without it the
+    # library waits up to a minute per try, and every slow request holds a
+    # worker thread that live calls need.
+    groq_timeout_seconds: float = 20.0
     sarvam_api_key: str = "not_configured"
     sarvam_base_url: str = "https://api.sarvam.ai"
     sarvam_stt_model: str = "saaras:v3"
@@ -203,6 +207,9 @@ class Settings(BaseSettings):
     login_max_failures_per_account: int = 30
     login_max_failures_per_address: int = 20
     login_failure_window_seconds: float = 900.0
+    # Lines one person may type into calls per minute (each is analysed by
+    # the AI at once); 0: no limit. Speech from phone calls is not counted.
+    hand_lines_per_minute: int = 30
     coverage_store_provider: str = "in_memory"
 
     telephony_provider: str = "plivo"
@@ -325,6 +332,11 @@ class Settings(BaseSettings):
     # per 10 calls in progress at the standard speed, more with "fast".
     # Bounded by the LLM provider's rate limit rather than by this machine.
     live_analysis_workers: int = 16
+    # Threads for live audio transcription and post-call AI work, apart
+    # from the ones that serve pages (see app.services.provider_pool). They
+    # mostly wait on the providers: about one per track of a call in
+    # progress is plenty.
+    provider_workers: int = 64
     # The supervisor's Ongoing Calls page. Its view of the calls in progress
     # is read at most this often and shared by everyone who has it open.
     live_calls_cache_seconds: float = 2.0

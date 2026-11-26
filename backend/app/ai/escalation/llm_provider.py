@@ -13,6 +13,7 @@ from app.ai.escalation.rule_based_provider import (
 )
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
+from app.ai.llm.transcript import fit_lines
 from app.domain.escalation import (
     EscalationAssessment,
     EscalationLevel,
@@ -62,9 +63,11 @@ class LLMEscalationProvider(EscalationDetectionProvider):
 
     @staticmethod
     def _build_request(context: EscalationContext) -> LLMRequest:
-        transcript = "\n".join(
-            f"{u.speaker_role.value}: {u.transcript.strip()}"
-            for u in context.conversation.utterances
+        transcript = fit_lines(
+            [
+                f"{u.speaker_role.value}: {u.transcript.strip()}"
+                for u in context.conversation.utterances
+            ]
         )
         complaints = (
             ", ".join(f"{c.category} ({c.status.value})" for c in context.coverage.complaints)

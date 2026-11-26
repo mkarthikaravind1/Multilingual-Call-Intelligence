@@ -39,7 +39,11 @@ def _count(usage, name: str) -> int | None:
 class GroqLLMClient(LLMClient):
     def __init__(self, model: str | None = None, max_retries: int | None = None) -> None:
         retries = settings.groq_max_retries if max_retries is None else max_retries
-        self._client = Groq(api_key=settings.groq_api_key, max_retries=retries)
+        self._client = Groq(
+            api_key=settings.groq_api_key,
+            max_retries=retries,
+            timeout=settings.groq_timeout_seconds,
+        )
         self._model = model or settings.groq_model
         effort = settings.groq_reasoning_effort.strip().lower()
         # Only GPT-OSS models accept a reasoning effort.

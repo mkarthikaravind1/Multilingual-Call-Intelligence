@@ -9,6 +9,7 @@ from app.api.dependencies import (
 from app.core.config import Settings, get_settings
 from app.security.stream_token import create_stream_token
 from app.services.call_workflow_service import CallWorkflowService
+from app.services.provider_pool import run_on_provider_pool
 from app.services.telephony_call_service import TelephonyCallService
 from app.telephony.provider import DialPlan, TelephonyProvider, TelephonyWebhookError
 
@@ -159,8 +160,11 @@ def _provider_router(provider_name: str) -> APIRouter:
         # The call's media stream is still open and may hold final buffered or
         # in-flight audio: complete after it drains, off the request path, so
         # those utterances land before post-call processing reads the call.
+        # Waiting for the stream and the post-call AI work run on the
+        # provider threads, not those that serve pages (see provider_pool).
         if await run_in_threadpool(telephony_call_service.call_awaiting_stream_drain, event):
             background_tasks.add_task(
+                run_on_provider_pool,
                 telephony_call_service.complete_after_stream_drains,
                 event,
                 workflow_service.process_completed_call,
@@ -173,7 +177,7 @@ def _provider_router(provider_name: str) -> APIRouter:
             telephony_call_service.handle_status_event,
             event,
             lambda call_id: background_tasks.add_task(
-                workflow_service.process_completed_call, call_id
+                run_on_provider_pool, workflow_service.process_completed_call, call_id
             ),
         )
         return Response(status_code=200)

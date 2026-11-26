@@ -5,8 +5,10 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from starlette.websockets import WebSocketDisconnect
 
-from app.api.dependencies import get_call_service, get_live_call_handler
+from app.api.dependencies import get_call_service, get_line_rate_limit, get_live_call_handler
 from app.api.v1.live_handler import LiveCallHandler
+from app.api.v1.live_schemas import LiveErrorCode, LiveErrorEvent
+from app.services.line_rate_limit import TOO_MANY_LINES_DETAIL
 from app.api.security_dependencies import authenticate_live_call_ws, get_current_user
 from app.domain.user import User
 from app.security.stream_token import create_live_call_ticket
@@ -63,6 +65,7 @@ async def live_call(
     # or another API instance changes the call's revision in the shared
     # live state, and the new analysis is sent whenever it does.
     interval = websocket.app.state.services.live_call_push_interval_seconds
+    line_limit = get_line_rate_limit(websocket)
     seen_revision = await run_in_threadpool(handler.revision, call_id)
     pending_receive: asyncio.Future | None = None
     try:
@@ -76,9 +79,18 @@ async def live_call(
                 pending_receive = None
                 if message["type"] == "websocket.disconnect":
                     return
-                event = await run_in_threadpool(
-                    handler.handle, call_id, message.get("text"), user
-                )
+                if line_limit is not None and not await run_in_threadpool(
+                    line_limit.allow, user.user_id
+                ):
+                    event = LiveErrorEvent(
+                        code=LiveErrorCode.RATE_LIMITED,
+                        call_id=call_id,
+                        message=TOO_MANY_LINES_DETAIL,
+                    )
+                else:
+                    event = await run_in_threadpool(
+                        handler.handle, call_id, message.get("text"), user
+                    )
                 # The client's own utterance is answered here; don't push it again.
                 seen_revision = await run_in_threadpool(handler.revision, call_id)
                 await websocket.send_json(event.model_dump(mode="json"))

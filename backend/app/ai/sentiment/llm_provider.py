@@ -4,7 +4,7 @@ from typing import Any
 from app.ai.learning_guidance import format_learning_guidance
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
-from app.ai.llm.transcript import numbered_transcript
+from app.ai.llm.transcript import fit_lines, numbered_transcript
 from app.ai.sentiment.provider import (
     SentimentAnalysisProvider,
     SentimentLabel,
@@ -69,8 +69,8 @@ def transcript_for(conversation: Conversation, lines: dict[int, Utterance]) -> s
     """The conversation as the prompt shows it. With lines to rate, every
     line carries its number, so they are named without being sent twice."""
     if not lines:
-        return "\n".join(
-            f"{u.speaker_role.value}: {u.transcript.strip()}" for u in conversation.utterances
+        return fit_lines(
+            [f"{u.speaker_role.value}: {u.transcript.strip()}" for u in conversation.utterances]
         )
     return numbered_transcript(conversation)
 
