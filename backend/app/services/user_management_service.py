@@ -8,11 +8,11 @@ from app.domain.phone_number import normalize_dial_target
 from app.domain.user import CALL_TAKING_ROLES, User, UserRole
 from app.domain.user_repository import UserRepository
 from app.security.password import MAX_PASSWORD_BYTES, hash_password, password_too_long
+from app.security.password_policy import MIN_PASSWORD_LENGTH, password_problem
 from app.services.auth_service import AuthService, EmailAlreadyRegisteredError
 
 logger = logging.getLogger(__name__)
 
-MIN_PASSWORD_LENGTH = 8
 MAX_DISPLAY_NAME_LENGTH = 100
 
 
@@ -71,7 +71,7 @@ class UserManagementService:
         location_id: str | None = None,
         dial_target: str | None = None,
     ) -> User:
-        _check_password(password)
+        _check_password(password, email)
         with self._lock:
             email = normalize_email(email)
             if self._repository.get_by_email(email) is not None:
@@ -161,9 +161,9 @@ class UserManagementService:
         return updated
 
     def reset_password(self, user_id: str, new_password: str, acting_user: User) -> User:
-        _check_password(new_password)
         with self._lock:
             user = self._require(user_id)
+            _check_password(new_password, user.email)
             updated = dataclasses.replace(
                 user,
                 password_hash=hash_password(new_password),
@@ -236,11 +236,14 @@ def _display_name(display_name: str | None) -> str | None:
     return name or None
 
 
-def _check_password(password: str) -> None:
-    if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
+def _check_password(password: str, email: str | None = None) -> None:
+    if not isinstance(password, str):
         raise UserManagementError(
             f"Passwords must be at least {MIN_PASSWORD_LENGTH} characters long."
         )
+    problem = password_problem(password, email)
+    if problem is not None:
+        raise UserManagementError(problem)
     if password_too_long(password):
         raise UserManagementError(
             f"Passwords must be at most {MAX_PASSWORD_BYTES} bytes long "

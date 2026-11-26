@@ -8,7 +8,7 @@ import { adminRestService } from '../services/adminRestService'
 
 import type { LocationDto, ManagedUserDto, UpdateUserDto } from '../types/dto'
 
-const MIN_PASSWORD_LENGTH = 8
+const MIN_PASSWORD_LENGTH = 10
 
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message : fallback

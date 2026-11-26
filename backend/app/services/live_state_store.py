@@ -53,6 +53,14 @@ class LiveStateStore(ABC):
         self.set_json(key, count, ttl_seconds=ttl_seconds if count == 1 else None)
         return count
 
+    def decrement(self, key: str) -> None:
+        """Take one off a counter made by increment, keeping its expiry. A
+        counter that is gone (expired) or at 0 is left alone. This default
+        is not atomic and loses the expiry; the stores below do neither."""
+        count = int(self.get_json(key) or 0)
+        if count > 0:
+            self.set_json(key, count - 1)
+
     def ping(self) -> None:
         """Raise if the store is unreachable."""
 
@@ -86,6 +94,15 @@ class InMemoryLiveStateStore(LiveStateStore):
                 count, expires = int(json.loads(raw)) + 1, self._values[key][1]
             self._values[key] = (json.dumps(count), expires)
         return count
+
+    def decrement(self, key: str) -> None:
+        with self._lock:
+            raw = self._live(key)
+            if raw is None:
+                return
+            count = int(json.loads(raw))
+            if count > 0:
+                self._values[key] = (json.dumps(count - 1), self._values[key][1])
 
     def acquire_lock(self, name: str, ttl_seconds: float) -> str | None:
         token = f"{id(self)}-{time.time_ns()}"
@@ -131,6 +148,13 @@ _INCREMENT_SCRIPT = (
     "local n = redis.call('incr', KEYS[1]) "
     "if n == 1 then redis.call('expire', KEYS[1], ARGV[1]) end "
     "return n"
+)
+
+# Takes one off a counter that exists and is above 0, keeping its expiry
+# (a plain DECR would make a missing counter -1, with no expiry).
+_DECREMENT_SCRIPT = (
+    "if tonumber(redis.call('get', KEYS[1]) or '0') > 0 then "
+    "return redis.call('decr', KEYS[1]) else return 0 end"
 )
 
 # Deletes the lock only if it still holds our token (never someone else's).
@@ -182,6 +206,9 @@ class RedisLiveStateStore(LiveStateStore):
         return int(
             self._client.eval(_INCREMENT_SCRIPT, 1, self._key(key), str(_seconds(ttl_seconds)))
         )
+
+    def decrement(self, key: str) -> None:
+        self._client.eval(_DECREMENT_SCRIPT, 1, self._key(key))
 
     def acquire_lock(self, name: str, ttl_seconds: float) -> str | None:
         token = f"{time.time_ns()}-{threading.get_ident()}"

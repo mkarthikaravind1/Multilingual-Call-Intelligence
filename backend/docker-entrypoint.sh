@@ -10,9 +10,14 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     alembic upgrade head
 fi
 
+# X-Forwarded-For is believed only from the proxies in front of the API (nginx
+# and caddy on the private container network), so a client cannot name its
+# own address: the per-address sign-in limit and the audit log rely on it.
+# "*" would trust anyone. Set FORWARDED_ALLOW_IPS to the proxy's address when
+# it is not on a private network.
 exec uvicorn main:app \
     --host 0.0.0.0 \
     --port "${PORT:-8000}" \
     --proxy-headers \
-    --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-*}" \
+    --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}" \
     --no-access-log

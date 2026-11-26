@@ -54,7 +54,7 @@ class UserResponse(_Response):
 
 class CreateUserRequest(_Request):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=1, max_length=128)  # rules: password_policy
     role: UserRole
     display_name: str | None = Field(default=None, max_length=100)
     location_id: str | None = None
@@ -72,7 +72,7 @@ class UpdateUserRequest(_Request):
 
 
 class ResetPasswordRequest(_Request):
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=1, max_length=128)  # rules: password_policy
 
 
 @router.get("/users", response_model=list[UserResponse])

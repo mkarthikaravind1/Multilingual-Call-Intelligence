@@ -186,7 +186,7 @@ def test_a_user_is_created_with_a_name_location_and_dial_target():
 
     user = _user_management(directory).create_user(
         "New@Example.com",
-        "password-1",
+        "Brake-pad-7781",
         UserRole.ICR,
         display_name="  Kavya  R ",
         location_id="madurai",
@@ -208,15 +208,15 @@ def test_a_bad_value_leaves_no_user_behind():
     service = _user_management(directory)
 
     with pytest.raises(UserManagementError, match="location does not exist"):
-        service.create_user("new@example.com", "password-1", UserRole.ICR, location_id="nowhere")
+        service.create_user("new@example.com", "Brake-pad-7781", UserRole.ICR, location_id="nowhere")
     with pytest.raises(UserManagementError, match="already the dial target"):
         service.create_user(
-            "new@example.com", "password-1", UserRole.ICR, dial_target="+919800000001"
+            "new@example.com", "Brake-pad-7781", UserRole.ICR, dial_target="+919800000001"
         )
     with pytest.raises(UserManagementError, match="customers dial"):
-        service.create_user("new@example.com", "password-1", UserRole.ICR, dial_target=CHENNAI_LINE)
+        service.create_user("new@example.com", "Brake-pad-7781", UserRole.ICR, dial_target=CHENNAI_LINE)
     with pytest.raises(UserManagementError, match="SIP address"):
-        service.create_user("new@example.com", "password-1", UserRole.ICR, dial_target="nonsense")
+        service.create_user("new@example.com", "Brake-pad-7781", UserRole.ICR, dial_target="nonsense")
 
     assert directory.users.get_by_email("new@example.com") is None
 
@@ -557,7 +557,7 @@ def _set_up_chennai(client: TestClient, admin: dict[str, str]) -> tuple[str, str
         "/api/v1/admin/users",
         json={
             "email": "asha@example.com",
-            "password": "password-1",
+            "password": "Brake-pad-7781",
             "role": "ICR",
             "display_name": "Asha",
             "location_id": location_id,

@@ -24,7 +24,9 @@ def login(
     throttle: LoginThrottle | None = Depends(get_login_throttle),
 ) -> TokenResponse:
     address = request.client.host if request.client is not None else None
-    if throttle is not None and throttle.locked(payload.email, address):
+    # Counted before the password is checked (see LoginThrottle).
+    attempt = None if throttle is None else throttle.attempt(payload.email, address)
+    if throttle is not None and attempt is None:
         minutes = math.ceil(throttle.window_seconds / 60)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -34,16 +36,15 @@ def login(
     try:
         user = auth_service.authenticate(payload.email, payload.password)
     except InvalidCredentialsError:
-        if throttle is not None:
-            throttle.failed(payload.email, address)
+        # The failure was counted with the attempt.
         # Who it was tried as: the only request content the audit log keeps.
         note_detail(request, email=payload.email.strip().lower()[:200])
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
-    if throttle is not None:
-        throttle.succeeded(payload.email)
+    if attempt is not None:
+        attempt.succeeded()
     note_user(request, user)
     return TokenResponse(access_token=create_access_token(user))
 

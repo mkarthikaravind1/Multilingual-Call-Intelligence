@@ -611,6 +611,7 @@ def build_api_services(
             LoginLimits(
                 max_failures_per_email=settings.login_max_failures_per_email,
                 max_failures_per_address=settings.login_max_failures_per_address,
+                max_failures_per_account=settings.login_max_failures_per_account,
                 window_seconds=settings.login_failure_window_seconds,
             ),
         ),

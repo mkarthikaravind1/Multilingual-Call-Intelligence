@@ -196,8 +196,11 @@ class Settings(BaseSettings):
     # user signs in again.
     auth_session_max_hours: float = 12.0
     # Sign-in is refused for LOGIN_FAILURE_WINDOW_SECONDS after this many
-    # failed attempts for one email, or from one address.
+    # failed attempts for one email from one address (only that address is
+    # refused, so a stranger cannot lock the real user out), for one email
+    # from any address, or from one address on any email.
     login_max_failures_per_email: int = 5
+    login_max_failures_per_account: int = 30
     login_max_failures_per_address: int = 20
     login_failure_window_seconds: float = 900.0
     coverage_store_provider: str = "in_memory"

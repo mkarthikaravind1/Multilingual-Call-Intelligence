@@ -57,49 +57,138 @@ def test_redis_counter_is_one_atomic_script_and_expires_from_the_first():
 # ---- The throttle ----
 
 
-def _throttle() -> LoginThrottle:
+def _throttle(store=None) -> LoginThrottle:
     return LoginThrottle(
-        InMemoryLiveStateStore(),
-        LoginLimits(max_failures_per_email=3, max_failures_per_address=5, window_seconds=60),
+        store or InMemoryLiveStateStore(),
+        LoginLimits(
+            max_failures_per_email=3,
+            max_failures_per_address=5,
+            max_failures_per_account=6,
+            window_seconds=60,
+        ),
     )
 
 
-def test_an_email_is_locked_after_its_failures_and_cleared_by_a_success():
+def _fail(throttle, email, address, times=1):
+    """Failed sign-ins: attempts let through whose password was wrong."""
+    for _ in range(times):
+        assert throttle.attempt(email, address) is not None
+
+
+def test_an_email_is_locked_from_one_address_after_its_failures():
     throttle = _throttle()
-    for _ in range(2):
-        throttle.failed(EMAIL, "1.1.1.1")
-    assert not throttle.locked(EMAIL, "1.1.1.1")
+    _fail(throttle, EMAIL, "1.1.1.1", times=3)
 
-    throttle.succeeded(EMAIL)
-    for _ in range(3):
-        throttle.failed(" Agent@Dealer.com ", "1.1.1.1")  # same account
+    assert throttle.attempt(" Agent@Dealer.com ", "1.1.1.1") is None  # same account
+    assert throttle.attempt("other@dealer.com", "1.1.1.1") is not None
 
-    assert throttle.locked(EMAIL, "2.2.2.2")
-    assert not throttle.locked("other@dealer.com", "2.2.2.2")
+
+def test_someone_else_cannot_lock_the_real_user_out():
+    throttle = _throttle()
+    _fail(throttle, EMAIL, "6.6.6.6", times=3)
+    # The guesser keeps trying: refused, and the refusals do not count.
+    for _ in range(10):
+        assert throttle.attempt(EMAIL, "6.6.6.6") is None
+
+    assert throttle.attempt(EMAIL, "1.1.1.1") is not None
+
+
+def test_guessing_one_account_from_many_addresses_is_locked():
+    throttle = _throttle()
+    for n in range(6):
+        _fail(throttle, EMAIL, f"10.0.0.{n}")
+
+    assert throttle.attempt(EMAIL, "1.1.1.1") is None
+    assert throttle.attempt("other@dealer.com", "1.1.1.1") is not None
 
 
 def test_an_address_guessing_many_accounts_is_locked():
     throttle = _throttle()
     for n in range(5):
-        throttle.failed(f"user{n}@dealer.com", "1.1.1.1")
+        _fail(throttle, f"user{n}@dealer.com", "1.1.1.1")
 
-    assert throttle.locked("someone@dealer.com", "1.1.1.1")
-    assert not throttle.locked("someone@dealer.com", "2.2.2.2")
+    assert throttle.attempt("someone@dealer.com", "1.1.1.1") is None
+    assert throttle.attempt("someone@dealer.com", "2.2.2.2") is not None
+
+
+def test_a_success_clears_this_addresses_failures_and_takes_its_attempt_back():
+    store = InMemoryLiveStateStore()
+    throttle = _throttle(store)
+    _fail(throttle, EMAIL, "1.1.1.1", times=2)
+
+    throttle.attempt(EMAIL, "1.1.1.1").succeeded()
+
+    # Three more failures are allowed again from this address...
+    _fail(throttle, EMAIL, "1.1.1.1", times=3)
+    assert throttle.attempt(EMAIL, "1.1.1.1") is None
+    # ...and the account and the address still count the earlier failures.
+    counts = sorted(int(value) for value, _ in (v for v in store._values.values()))
+    assert counts == [3, 5, 5]
+
+
+def test_attempts_at_the_same_moment_cannot_slip_past_the_limit():
+    import concurrent.futures
+
+    throttle = _throttle()
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as pool:
+        let_through = sum(
+            attempt is not None
+            for attempt in pool.map(lambda _: throttle.attempt(EMAIL, "1.1.1.1"), range(20))
+        )
+
+    assert let_through == 3
 
 
 def test_an_unreachable_store_does_not_lock_everyone_out():
     class Broken(InMemoryLiveStateStore):
-        def get_json(self, key):
+        def increment(self, key, ttl_seconds):
             raise ConnectionError("redis down")
 
-    assert not LoginThrottle(Broken()).locked(EMAIL, "1.1.1.1")
+    attempt = LoginThrottle(Broken()).attempt(EMAIL, "1.1.1.1")
+
+    assert attempt is not None
+    attempt.succeeded()  # does nothing, raises nothing
 
 
 def test_the_store_never_holds_the_email():
     store = InMemoryLiveStateStore()
-    LoginThrottle(store).failed(EMAIL, None)
+    LoginThrottle(store).attempt(EMAIL, None)
 
+    assert store._values
     assert all("agent" not in key for key in store._values)
+
+
+def test_in_memory_decrement_keeps_the_expiry_and_stops_at_zero():
+    now = [0.0]
+    store = InMemoryLiveStateStore(clock=lambda: now[0])
+    store.increment("k", 60)
+    store.increment("k", 60)
+
+    store.decrement("k")
+    store.decrement("k")
+    store.decrement("k")
+    store.decrement("missing")
+
+    assert store.get_json("k") == 0
+    assert store.get_json("missing") is None
+    now[0] = 61.0
+    assert store.get_json("k") is None
+
+
+def test_redis_decrement_is_one_script_that_never_goes_below_zero():
+    seen = []
+
+    class Recording:
+        def eval(self, script, numkeys, *keys_and_args):
+            seen.append((script, keys_and_args))
+            return 0
+
+    RedisLiveStateStore(Recording(), key_prefix="t").decrement("k")  # type: ignore[arg-type]
+
+    ((script, keys),) = seen
+    assert keys == ("t:k",)
+    assert "decr" in script and "> 0" in script
 
 
 # ---- The sign-in endpoint ----
@@ -171,7 +260,7 @@ def test_admins_get_a_clear_message_for_a_too_long_password(client):
     users = client.app.state.services.user_management_service
 
     with pytest.raises(UserManagementError, match="at most 72 bytes"):
-        users.create_user("new@dealer.com", "x" * 80, UserRole.ICR)
+        users.create_user("new@dealer.com", "Brake-pad-7" * 8, UserRole.ICR)
 
 
 # ---- Sessions: a password reset ends them; refreshing has an end ----

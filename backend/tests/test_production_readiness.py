@@ -232,7 +232,7 @@ def _services(**settings):
 
 def _user(services, role: UserRole, email: str | None = None) -> User:
     return services.user_management_service.create_user(
-        email or f"{role.value.lower()}@example.com", "password-123", role
+        email or f"{role.value.lower()}@example.com", "River-stone-4421", role
     )
 
 
@@ -414,20 +414,20 @@ def _users():
 
 def test_users_are_created_with_normalized_emails_and_checked_passwords():
     service = _users()
-    user = service.create_user("  New.Agent@Example.com ", "password-123", UserRole.ICR)
+    user = service.create_user("  New.Agent@Example.com ", "River-stone-4421", UserRole.ICR)
 
     assert user.email == "new.agent@example.com"
-    assert AuthService(service._repository).authenticate("New.Agent@example.com", "password-123")
+    assert AuthService(service._repository).authenticate("New.Agent@example.com", "River-stone-4421")
     with pytest.raises(EmailAlreadyRegisteredError):
-        service.create_user("new.agent@example.com", "password-123", UserRole.ICR)
+        service.create_user("new.agent@example.com", "River-stone-4421", UserRole.ICR)
     with pytest.raises(UserManagementError):
         service.create_user("short@example.com", "short", UserRole.ICR)
 
 
 def test_the_last_active_admin_is_protected():
     service = _users()
-    admin = service.create_user("admin@example.com", "password-123", UserRole.ADMIN)
-    other = service.create_user("other@example.com", "password-123", UserRole.ADMIN)
+    admin = service.create_user("admin@example.com", "River-stone-4421", UserRole.ADMIN)
+    other = service.create_user("other@example.com", "River-stone-4421", UserRole.ADMIN)
 
     with pytest.raises(UserManagementError):
         service.update_user(admin.user_id, admin, is_active=False)  # yourself
@@ -439,13 +439,13 @@ def test_the_last_active_admin_is_protected():
 def test_bootstrap_admin_only_on_an_empty_system():
     service = _users()
     assert service.bootstrap_admin("", "x") is None
-    admin = service.bootstrap_admin("root@example.com", "password-123456")
+    admin = service.bootstrap_admin("root@example.com", "River-stone-4421x")
     assert admin.role is UserRole.ADMIN
-    assert service.bootstrap_admin("second@example.com", "password-123456") is None
+    assert service.bootstrap_admin("second@example.com", "River-stone-4421x") is None
 
 
 def test_user_admin_api():
-    services = _services(bootstrap_admin_email="root@example.com", bootstrap_admin_password="password-123456")
+    services = _services(bootstrap_admin_email="root@example.com", bootstrap_admin_password="River-stone-4421x")
     app = create_app(services)
     (root,) = services.user_management_service.list_users()
     admin = _client(app, root)
@@ -454,13 +454,13 @@ def test_user_admin_api():
     assert _client(app, supervisor_user).get("/api/v1/admin/users").status_code == 403
     created = admin.post(
         "/api/v1/admin/users",
-        json={"email": "agent@example.com", "password": "password-123", "role": "ICR"},
+        json={"email": "agent@example.com", "password": "River-stone-4421", "role": "ICR"},
     )
     assert created.status_code == 201
     agent_id = created.json()["user_id"]
     assert admin.post(
         "/api/v1/admin/users",
-        json={"email": "AGENT@example.com", "password": "password-123", "role": "ICR"},
+        json={"email": "AGENT@example.com", "password": "River-stone-4421", "role": "ICR"},
     ).status_code == 409
     assert [u["email"] for u in admin.get("/api/v1/admin/users").json()] == [
         "root@example.com",
@@ -477,11 +477,11 @@ def test_user_admin_api():
 
     assert admin.patch(f"/api/v1/admin/users/{root.user_id}", json={"role": "ICR"}).status_code == 409
     assert admin.post(
-        f"/api/v1/admin/users/{agent_id}/password", json={"password": "new-password-1"}
+        f"/api/v1/admin/users/{agent_id}/password", json={"password": "new-Brake-pad-7781"}
     ).status_code == 204
     assert admin.patch("/api/v1/admin/users/missing", json={"is_active": True}).status_code == 404
     login = TestClient(app).post(
-        "/api/v1/auth/login", json={"email": "agent@example.com", "password": "new-password-1"}
+        "/api/v1/auth/login", json={"email": "agent@example.com", "password": "new-Brake-pad-7781"}
     )
     assert login.status_code == 401  # still deactivated
 
