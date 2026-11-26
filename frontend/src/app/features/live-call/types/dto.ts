@@ -336,6 +336,7 @@ export type LiveErrorCode =
   | 'invalid_message'
   | 'invalid_utterance'
   | 'call_not_found'
+  | 'forbidden'
   | 'internal_error'
 
 export interface LiveErrorEventDto {

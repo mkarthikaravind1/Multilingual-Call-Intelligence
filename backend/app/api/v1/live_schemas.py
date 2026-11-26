@@ -10,6 +10,8 @@ class LiveErrorCode(str, Enum):
     INVALID_MESSAGE = "invalid_message"
     INVALID_UTTERANCE = "invalid_utterance"
     CALL_NOT_FOUND = "call_not_found"
+    # The viewer may watch the call but not add lines to it.
+    FORBIDDEN = "forbidden"
     INTERNAL_ERROR = "internal_error"
 
 

@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.dependencies import get_call_service, get_user_repository
 from app.domain.conversation import ConversationStatus
+from app.services.call_access import CALL_CHANGE_FORBIDDEN_DETAIL, may_change_call
 from app.domain.user import CALL_TAKING_ROLES, User, UserRole
 from app.domain.user_repository import UserRepository
 from app.security.jwt import TokenError, decode_access_token
@@ -111,6 +112,20 @@ def get_finished_call_reader(
             detail="This call can be opened once it has ended.",
         )
     return user
+
+def get_call_changer(
+    call_id: str,
+    user: User = Depends(get_current_user),
+    call_service: CallService = Depends(get_call_service),
+) -> User:
+    """The signed-in member of staff, when they may change this call (see
+    may_change_call); 403 otherwise, 404 for an unknown call."""
+    if not may_change_call(user, call_service.get_call(call_id)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=CALL_CHANGE_FORBIDDEN_DETAIL
+        )
+    return user
+
 
 def authenticate_live_call_ws(websocket: WebSocket, call_id: str) -> User | None:
     """Authenticate a live-call WebSocket by its `?ticket=` (see

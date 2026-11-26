@@ -76,7 +76,9 @@ async def live_call(
                 pending_receive = None
                 if message["type"] == "websocket.disconnect":
                     return
-                event = await run_in_threadpool(handler.handle, call_id, message.get("text"))
+                event = await run_in_threadpool(
+                    handler.handle, call_id, message.get("text"), user
+                )
                 # The client's own utterance is answered here; don't push it again.
                 seen_revision = await run_in_threadpool(handler.revision, call_id)
                 await websocket.send_json(event.model_dump(mode="json"))

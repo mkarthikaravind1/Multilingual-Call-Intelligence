@@ -65,6 +65,7 @@ from app.services.phone_call_service import PhoneCallService
 from app.api.security_dependencies import (
     CALL_LIST_READERS,
     STAFF_ROLES,
+    get_call_changer,
     get_current_user,
     get_finished_call_reader,
     get_signed_in_user,
@@ -286,7 +287,7 @@ def add_utterance(
     payload: UtteranceRequest,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
     category_names=Depends(get_category_names),
-    _: User = Depends(get_current_user),
+    _: User = Depends(get_call_changer),
 ) -> CallAnalysisResponse:
     result = workflow_service.process_utterance(
         call_id, to_utterance(payload), keep_line_if_analysis_fails=True
@@ -321,7 +322,7 @@ def identify_call_customer(
     payload: IdentifyCustomerRequest,
     call_service: CallService = Depends(get_call_service),
     call_customer_service: CallCustomerService = Depends(get_call_customer_service),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_call_changer),
 ) -> CallCustomerResponse:
     call = call_service.get_call(call_id)
     # During the call its ICR identifies the caller. Afterwards the
@@ -343,7 +344,7 @@ def select_call_vehicle(
     payload: SelectVehicleRequest,
     call_service: CallService = Depends(get_call_service),
     call_customer_service: CallCustomerService = Depends(get_call_customer_service),
-    _: User = Depends(get_current_user),
+    _: User = Depends(get_call_changer),
 ) -> CallCustomerResponse:
     call_service.get_call(call_id)
     return CallCustomerResponse.model_validate(
@@ -377,7 +378,7 @@ def complete_call(
     payload: CompleteCallRequest,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
     phone_calls: PhoneCallService | None = Depends(get_phone_calls),
-    _: User = Depends(get_current_user),
+    _: User = Depends(get_call_changer),
 ) -> CallResponse:
     end_time = time.time() if payload.end_time is None else payload.end_time
     if phone_calls is not None:
@@ -391,7 +392,7 @@ def hold_call(
     payload: HoldRequest | None = None,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
     phone_calls: PhoneCallService | None = Depends(get_phone_calls),
-    _: User = Depends(get_current_user),
+    _: User = Depends(get_call_changer),
 ) -> CallResponse:
     """The executive puts the customer on hold. Until the call is resumed
     its audio is not transcribed or analysed. Repeating it changes nothing."""
@@ -411,7 +412,7 @@ def resume_call(
     payload: HoldRequest | None = None,
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
     phone_calls: PhoneCallService | None = Depends(get_phone_calls),
-    _: User = Depends(get_current_user),
+    _: User = Depends(get_call_changer),
 ) -> CallResponse:
     """The executive takes the customer off hold."""
     at = time.time() if payload is None or payload.at is None else payload.at
@@ -441,7 +442,7 @@ def record_question_outcome(
     payload: QuestionOutcomeRequest,
     call_service: CallService = Depends(get_call_service),
     outcomes: QuestionOutcomeRepository = Depends(get_question_outcome_repository),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_call_changer),
 ) -> QuestionOutcomeResponse:
     """The executive accepted (will ask) or skipped a suggested question.
     Choosing again for the same question replaces the earlier choice."""

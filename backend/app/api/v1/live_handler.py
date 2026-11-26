@@ -11,7 +11,9 @@ from app.api.v1.live_schemas import (
     LiveUtteranceMessage,
 )
 from app.api.v1.mappers import to_analysis_response, to_utterance
+from app.services.call_access import CALL_CHANGE_FORBIDDEN_DETAIL, may_change_call
 from app.domain.conversation import ConversationAlreadyCompletedError
+from app.domain.user import User
 from app.services.call_service import CallService
 from app.services.call_workflow_service import CallWorkflowService
 from app.services.conversation_service import ConversationNotFoundError
@@ -63,7 +65,11 @@ class LiveCallHandler:
             **analysis.model_dump(),
         )
 
-    def handle(self, call_id: str, raw_message: str | None) -> LiveEvent:
+    def handle(
+        self, call_id: str, raw_message: str | None, user: User | None = None
+    ) -> LiveEvent:
+        """user: who sent the line. Everyone on the staff may watch a call,
+        but only those who may change it (see may_change_call) add lines."""
         if raw_message is None:
             return _error(
                 call_id,
@@ -75,6 +81,14 @@ class LiveCallHandler:
             message = LiveUtteranceMessage.model_validate_json(raw_message)
         except ValidationError as exc:
             return _error(call_id, LiveErrorCode.INVALID_MESSAGE, _describe(exc))
+
+        if user is not None:
+            try:
+                allowed = may_change_call(user, self._call_service.get_call(call_id))
+            except ConversationNotFoundError as exc:
+                return _error(call_id, LiveErrorCode.CALL_NOT_FOUND, str(exc))
+            if not allowed:
+                return _error(call_id, LiveErrorCode.FORBIDDEN, CALL_CHANGE_FORBIDDEN_DETAIL)
 
         try:
             result = self._workflow_service.process_utterance(
