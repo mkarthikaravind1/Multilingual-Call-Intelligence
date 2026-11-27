@@ -74,6 +74,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calls", tags=["telephony-stream"])
 
 STREAM_INTERNAL_ERROR_CLOSE_CODE = 1011
+# Another stream of the call is already sending audio (see _StreamLock).
+STREAM_ALREADY_OPEN_CLOSE_CODE = 4409
+# How long a stream's hold on its call lasts without audio: renewed about
+# once a second while audio comes in.
+STREAM_LOCK_SECONDS = 5.0
 STREAM_CALL_COMPLETED_CLOSE_CODE = 1000  # normal closure: the call ended elsewhere
 
 # Frames before "start", or using an unsupported codec, are dropped rather
@@ -138,6 +143,14 @@ async def telephony_stream(
         await websocket.close(code=AUTH_FAILED_CLOSE_CODE)
         return
 
+    stream_lock = _StreamLock(getattr(websocket.app.state.services, "live_state_store", None), call_id)
+    if not await run_in_threadpool(stream_lock.take):
+        logger.warning(
+            "Refused a second media stream for call %r: one is already sending audio", call_id
+        )
+        await websocket.close(code=STREAM_ALREADY_OPEN_CLOSE_CODE)
+        return
+
     await websocket.accept()
     TELEPHONY_STREAMS_OPEN.inc()
     try:
@@ -152,9 +165,65 @@ async def telephony_stream(
             flush_after_seconds,
             recording_store,
             is_test_call=is_test_call_stream(token, call_id, settings),
+            stream_lock=stream_lock,
         )
     finally:
         TELEPHONY_STREAMS_OPEN.dec()
+        # Not awaited: a cancelled handler (the connection gone) cannot
+        # await any more, and the call must be free for a reconnect at once.
+        stream_lock.release()
+
+
+class _StreamLock:
+    """One media stream per call at a time. The stream token is good for an
+    hour and travels in a URL: without this, anyone who saw it could open a
+    second stream and talk into the call. The first stream holds the lock
+    and renews it while audio keeps coming; a stream that dies lets it
+    expire within STREAM_LOCK_SECONDS, so the provider can reconnect.
+    Kept in the live state store, shared by every instance."""
+
+    def __init__(self, store, call_id: str) -> None:
+        self._store = store
+        self._name = f"media_stream:{call_id}"
+        self._token: str | None = None
+
+    def take(self) -> bool:
+        """False when another stream of the call holds the lock."""
+        if self._store is None:
+            return True
+        try:
+            self._token = self._store.acquire_lock(self._name, STREAM_LOCK_SECONDS)
+        except Exception:
+            # A store outage must not cut phone calls; the token still holds.
+            logger.exception("Could not take the media stream lock; allowing the stream")
+            return True
+        return self._token is not None
+
+    def keep(self) -> bool:
+        """Renew the lock; False when another stream took it meanwhile
+        (this one was silent too long), so this one must stop."""
+        if self._store is None or self._token is None:
+            return True
+        try:
+            if self._store.renew_lock(self._name, self._token, STREAM_LOCK_SECONDS):
+                return True
+            token = self._store.acquire_lock(self._name, STREAM_LOCK_SECONDS)
+        except Exception:
+            logger.exception("Could not renew the media stream lock")
+            return True
+        if token is None:
+            return False
+        self._token = token
+        return True
+
+    def release(self) -> None:
+        if self._store is None or self._token is None:
+            return
+        try:
+            self._store.release_lock(self._name, self._token)
+        except Exception:
+            logger.exception("Could not release the media stream lock")
+        self._token = None
 
 
 async def _serve_stream(
@@ -168,6 +237,7 @@ async def _serve_stream(
     flush_after_seconds: float,
     recording_store: CallRecordingStore | None = None,
     is_test_call: bool = False,
+    stream_lock: "_StreamLock | None" = None,
 ) -> None:
 
     rejection = await run_in_threadpool(handler.open, call_id)
@@ -202,7 +272,7 @@ async def _serve_stream(
         await websocket.close(code=STREAM_INTERNAL_ERROR_CLOSE_CODE)
         return
 
-    await _StreamSession(
+    session = _StreamSession(
         websocket,
         call_id,
         parse_stream_event,
@@ -211,7 +281,10 @@ async def _serve_stream(
         telephony_call_service,
         flush_after_seconds,
         recording_store,
-    ).run()
+    )
+    if stream_lock is not None:
+        session.stream_lock = stream_lock
+    await session.run()
 
 
 class _StreamSession:
@@ -269,6 +342,8 @@ class _StreamSession:
         self._recording: CallRecording | None = None
         self._next_completion_check = 0.0
         self._next_heartbeat = time.monotonic() + STREAM_HEARTBEAT_SECONDS
+        # This stream's hold on its call (see _StreamLock); none by default.
+        self.stream_lock = _StreamLock(None, call_id)
 
     async def run(self) -> None:
         """Serve the stream until it stops, disconnects or the call ends."""
@@ -516,6 +591,13 @@ class _StreamSession:
         if stream_event.event_type == "media" and now < self._next_completion_check:
             return False
         self._next_completion_check = now + COMPLETION_CHECK_SECONDS
+        if not await run_in_threadpool(self.stream_lock.keep):
+            # Silent too long: another stream of the call took over.
+            logger.warning(
+                "Call %r: another media stream took over; closing this one", self._call_id
+            )
+            await self._websocket.close(code=STREAM_ALREADY_OPEN_CLOSE_CODE)
+            return True
         # Still streaming: keep the stream marked open for the other
         # instances (the mark expires if this one dies).
         if (

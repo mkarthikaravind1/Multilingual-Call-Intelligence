@@ -1,3 +1,6 @@
+import hashlib
+import logging
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
@@ -14,6 +17,8 @@ from app.services.telephony_call_service import TelephonyCallService
 from app.telephony.provider import DialPlan, TelephonyProvider, TelephonyWebhookError
 
 PROVIDER_NAMES = ("plivo", "asterisk")
+
+logger = logging.getLogger(__name__)
 
 
 def _public_base_url(provider_name: str, settings: Settings) -> str:
@@ -53,6 +58,40 @@ def _dial_callback_url(request: Request, provider_name: str) -> str:
     return f"{base.rstrip('/')}{request.url.path.rsplit('/', 1)[0]}/dial"
 
 
+async def _check_webhook(
+    request: Request,
+    provider: TelephonyProvider,
+    provider_name: str,
+    params: dict[str, str],
+) -> None:
+    """403 unless the provider signed this request, and signed it only once:
+    a copy of a signed webhook sent again (someone who captured one could
+    otherwise replay it for ever; an answer webhook even hands out a stream
+    token) is refused. Its one-time value is remembered in the live state
+    store, shared by every instance."""
+    if not provider.validate_signature(
+        request.headers, _webhook_url(request, provider_name), params
+    ):
+        raise HTTPException(status_code=403, detail="Invalid webhook signature.")
+    key = provider.replay_key(request.headers)
+    store = getattr(request.app.state.services, "live_state_store", None)
+    if key is None or store is None:
+        return
+    name = f"webhook_seen:{provider_name}:{hashlib.sha256(key.encode()).hexdigest()}"
+    try:
+        first = (
+            await run_in_threadpool(store.acquire_lock, name, provider.replay_window_seconds)
+            is not None
+        )
+    except Exception:
+        # A store outage must not stop phone calls; the signature still holds.
+        logger.exception("Could not check a %s webhook for a replay; accepting it", provider_name)
+        return
+    if not first:
+        logger.warning("Refused a repeated %s webhook to %s", provider_name, request.url.path)
+        raise HTTPException(status_code=403, detail="Repeated webhook.")
+
+
 def _require_provider(
     provider: TelephonyProvider | None, provider_name: str
 ) -> TelephonyProvider:
@@ -77,10 +116,7 @@ def _provider_router(provider_name: str) -> APIRouter:
         provider = _require_provider(provider, provider_name)
         params = await _form_params(request)
 
-        if not provider.validate_signature(
-            request.headers, _webhook_url(request, provider_name), params
-        ):
-            raise HTTPException(status_code=403, detail="Invalid webhook signature.")
+        await _check_webhook(request, provider, provider_name, params)
 
         try:
             event = provider.parse_inbound_call(params)
@@ -122,10 +158,7 @@ def _provider_router(provider_name: str) -> APIRouter:
         provider = _require_provider(provider, provider_name)
         params = await _form_params(request)
 
-        if not provider.validate_signature(
-            request.headers, _webhook_url(request, provider_name), params
-        ):
-            raise HTTPException(status_code=403, detail="Invalid webhook signature.")
+        await _check_webhook(request, provider, provider_name, params)
 
         try:
             event = provider.parse_dial_answer(params)
@@ -147,10 +180,7 @@ def _provider_router(provider_name: str) -> APIRouter:
         provider = _require_provider(provider, provider_name)
         params = await _form_params(request)
 
-        if not provider.validate_signature(
-            request.headers, _webhook_url(request, provider_name), params
-        ):
-            raise HTTPException(status_code=403, detail="Invalid webhook signature.")
+        await _check_webhook(request, provider, provider_name, params)
 
         try:
             event = provider.parse_call_status(params)

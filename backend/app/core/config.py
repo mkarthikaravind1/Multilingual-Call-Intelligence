@@ -255,6 +255,12 @@ class Settings(BaseSettings):
     asterisk_icr_dial_targets: str = ""
     asterisk_icr_caller_id: str = ""
     asterisk_icr_dial_timeout_seconds: int = 30
+    # Start new call (click-to-call): the numbers that may be rung start
+    # with one of these, comma-separated (empty: any number), and how many
+    # calls one executive may place in a day (0: no limit). A stolen
+    # account must not ring premium or international numbers without end.
+    click_to_call_allowed_prefixes: str = "+91"
+    click_to_call_daily_limit: int = 100
     call_mapping_store_provider: str = "in_memory"
     call_mapping_key_prefix: str = "telephony_call_mapping"
     # CRM boundary: "none" (no CRM connected) or "json_file" (crm_json_path).

@@ -374,6 +374,32 @@ def test_an_unsigned_or_wrongly_signed_command_is_refused(headers):
     _with_client(scenario)
 
 
+def test_a_command_sent_again_is_refused():
+    async def scenario(scene, client):
+        headers = _signed("/control/calls", PLACE)
+        first = await client.post("/control/calls", data=PLACE, headers=headers)
+        again = await client.post("/control/calls", data=PLACE, headers=headers)
+
+        assert first.status == 200
+        assert again.status == 403
+        assert len(scene.ari.named("originate")) == 1
+
+    _with_client(scenario)
+
+
+def test_a_signature_is_forgotten_once_it_could_not_be_accepted_anyway():
+    from bridge.app import SeenSignatures
+
+    now = [0.0]
+    seen = SeenSignatures(clock=lambda: now[0])
+
+    assert seen.first_time("sig")
+    assert not seen.first_time("sig")
+    now[0] = 601.0
+    assert seen.first_time("sig")  # its timestamp is refused by then anyway
+    assert seen.first_time("other")
+
+
 def test_the_reason_a_call_cannot_be_placed_is_returned():
     async def scenario(scene, client):
         scene.ari.offline.add("1002")

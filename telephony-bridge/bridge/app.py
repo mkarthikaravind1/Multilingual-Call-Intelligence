@@ -253,8 +253,31 @@ def _dialled(channel: dict[str, Any]) -> str:
     return str((channel.get("dialplan") or {}).get("exten") or "")
 
 
-async def _signed_form(request: web.Request, secret: str) -> dict[str, str]:
-    """The form of a command the backend signed; 403 for anything else."""
+class SeenSignatures:
+    """The signatures of the commands already carried out, for as long as a
+    signature is accepted at all: a captured command sent again (a second
+    "place call", say) is refused. One bridge process serves the backend,
+    so memory is enough."""
+
+    def __init__(self, clock=time.monotonic) -> None:
+        self._clock = clock
+        self._seen: dict[str, float] = {}
+
+    def first_time(self, signature: str) -> bool:
+        now = self._clock()
+        # Forget the ones too old to be accepted again anyway.
+        for old in [s for s, expires in self._seen.items() if expires <= now]:
+            del self._seen[old]
+        if signature in self._seen:
+            return False
+        self._seen[signature] = now + 2 * _COMMAND_MAX_AGE_SECONDS
+        return True
+
+
+async def _signed_form(
+    request: web.Request, secret: str, seen: SeenSignatures | None = None
+) -> dict[str, str]:
+    """The form of a command the backend signed, once; 403 for anything else."""
     form = {key: str(value) for key, value in (await request.post()).items()}
     timestamp = request.headers.get(TIMESTAMP_HEADER, "")
     signature = request.headers.get(SIGNATURE_HEADER, "")
@@ -267,11 +290,15 @@ async def _signed_form(request: web.Request, secret: str) -> dict[str, str]:
     expected = compute_signature(secret, timestamp, request.path, form)
     if not hmac.compare_digest(expected.encode(), signature.encode()):
         raise web.HTTPForbidden()
+    if seen is not None and not seen.first_time(signature):
+        logger.warning("Refused a repeated command to %s", request.path)
+        raise web.HTTPForbidden()
     return form
 
 
 def health_app(bridge: BridgeApp) -> web.Application:
     secret = bridge.config.bridge_secret
+    seen = SeenSignatures()
 
     async def health(_request: web.Request) -> web.Response:
         return web.json_response(
@@ -280,7 +307,7 @@ def health_app(bridge: BridgeApp) -> web.Application:
         )
 
     async def place_call(request: web.Request) -> web.Response:
-        form = await _signed_form(request, secret)
+        form = await _signed_form(request, secret, seen)
         try:
             call_id, from_address, to_number = form["CallId"], form["From"], form["To"]
             timeout_seconds = int(form.get("DialTimeout") or 30)
@@ -293,12 +320,12 @@ def health_app(bridge: BridgeApp) -> web.Application:
         return web.json_response({"status": "ringing"})
 
     async def hang_up(request: web.Request) -> web.Response:
-        form = await _signed_form(request, secret)
+        form = await _signed_form(request, secret, seen)
         found = bridge.hang_up(form.get("CallId", ""))
         return web.json_response({"found": found}, status=200 if found else 404)
 
     async def hold(request: web.Request) -> web.Response:
-        form = await _signed_form(request, secret)
+        form = await _signed_form(request, secret, seen)
         try:
             done = await bridge.set_hold(
                 form.get("CallId", ""),

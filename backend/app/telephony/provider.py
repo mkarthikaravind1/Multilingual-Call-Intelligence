@@ -124,12 +124,21 @@ class TelephonyStreamError(Exception):
 class TelephonyProvider(ABC):
     # The provider's webhooks are served under /telephony/<name>/.
     name: str = ""
+    # How long a webhook's one-time value is remembered (see replay_key):
+    # at least as long as the provider would still sign the same request.
+    replay_window_seconds: float = 0.0
 
     @abstractmethod
     def validate_signature(
         self, headers: Mapping[str, str], url: str, params: Mapping[str, str]
     ) -> bool:
         raise NotImplementedError
+
+    def replay_key(self, headers: Mapping[str, str]) -> str | None:
+        """The value that makes this signed webhook one of a kind (a nonce,
+        or the signature itself), so a copy sent again can be told apart and
+        refused. None when the provider has none."""
+        return None
 
     @abstractmethod
     def parse_inbound_call(self, params: Mapping[str, str]) -> InboundCallEvent:

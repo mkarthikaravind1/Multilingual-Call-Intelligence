@@ -621,7 +621,7 @@ def build_api_services(
         telephony_provider=telephony_provider,
         telephony_call_service=telephony_call_service,
         phone_calls=_build_phone_calls(
-            settings, telephony_provider, telephony_call_service, call_service
+            settings, telephony_provider, telephony_call_service, call_service, live_state_store
         ),
         live_chunk_processing_service=live_chunk_processing_service,
         customer_summary_delivery_service=customer_summary_delivery_service,
@@ -845,6 +845,7 @@ def _build_phone_calls(
     telephony_provider: TelephonyProvider | None,
     telephony_call_service: TelephonyCallService,
     call_service: CallService,
+    live_state_store: LiveStateStore | None = None,
 ) -> PhoneCallService | None:
     """Only with Asterisk's bridge can the app act on real phone calls."""
     control_url = settings.asterisk_bridge_control_url.strip()
@@ -856,6 +857,9 @@ def _build_phone_calls(
         call_service,
         default_country_code=settings.phone_default_country_code,
         dial_timeout_seconds=settings.asterisk_icr_dial_timeout_seconds,
+        allowed_prefixes=tuple(settings.click_to_call_allowed_prefixes.split(",")),
+        daily_limit=settings.click_to_call_daily_limit,
+        limits_store=live_state_store,
     )
 
 

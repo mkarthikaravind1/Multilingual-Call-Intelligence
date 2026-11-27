@@ -9,6 +9,7 @@ from app.telephony.plivo.audio import (
     decode_media_payload,
     normalize_encoding,
 )
+from app.telephony.plivo.signature import NONCE_HEADER as PLIVO_NONCE_HEADER
 from app.telephony.plivo.signature import validate_signature as _validate_plivo_signature
 from app.telephony.provider import (
     CallProviderStatus,
@@ -87,6 +88,15 @@ class PlivoTelephonyProvider(TelephonyProvider):
         if not self._validate_signatures:
             return True
         return _validate_plivo_signature(self._auth_token, headers, url, params)
+
+    # A V3 signature carries no time, so a copy would stay valid for ever:
+    # its nonce is remembered for a week.
+    replay_window_seconds = 7 * 86400.0
+
+    def replay_key(self, headers: Mapping[str, str]) -> str | None:
+        if not self._validate_signatures:
+            return None
+        return headers.get(PLIVO_NONCE_HEADER) or None
 
     def parse_inbound_call(self, params: Mapping[str, str]) -> InboundCallEvent:
         call_uuid = params.get("CallUUID", "")

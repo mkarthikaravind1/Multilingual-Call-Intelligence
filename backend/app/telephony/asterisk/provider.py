@@ -63,6 +63,11 @@ class AsteriskTelephonyProvider(TelephonyProvider):
     ) -> bool:
         return _validate_bridge_signature(self._secret, headers, url, params)
 
+    # No replay_key: the bridge signs the time to the second but no nonce,
+    # so a genuine request repeated within the same second (an answer asked
+    # for again) has the same signature as a copy. Its signatures are
+    # refused after MAX_AGE_SECONDS, and it reaches the backend over https.
+
     def parse_inbound_call(self, params: Mapping[str, str]) -> InboundCallEvent:
         return InboundCallEvent(
             provider_call_id=_call_id(params),

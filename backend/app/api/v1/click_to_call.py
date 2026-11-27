@@ -17,6 +17,14 @@ _ERRORS: dict[str, tuple[int, str]] = {
     "no_dial_target": (409, "Your account has no phone. Ask an administrator to add a dial target."),
     "role": (403, "Your role does not take calls."),
     "not_routable": (422, "This number cannot be called from here."),
+    "destination_not_allowed": (
+        422,
+        "Calls to this number are not allowed from here. Ask an administrator if they should be.",
+    ),
+    "daily_limit": (
+        429,
+        "You have placed as many calls as allowed today. Ask a supervisor if you need more.",
+    ),
     "executive_offline": (409, "Your phone is not online. Sign in to your softphone and try again."),
     "executive_unreachable": (409, "Your phone cannot be reached from this phone system."),
     "dial_failed": (502, "The phone system could not start the call. Try again."),

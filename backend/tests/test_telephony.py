@@ -1,3 +1,4 @@
+import uuid
 import base64
 import json
 import re
@@ -83,8 +84,10 @@ def _plivo_settings(**overrides) -> Settings:
 
 
 def _signed_headers(
-    auth_token: str, url: str, nonce: str = "nonce-1", params: dict[str, str] | None = None
+    auth_token: str, url: str, nonce: str | None = None, params: dict[str, str] | None = None
 ) -> dict[str, str]:
+    # A new nonce each time, as Plivo sends: a repeated one is refused.
+    nonce = nonce or f"nonce-{uuid.uuid4().hex}"
     return {
         SIGNATURE_HEADER: compute_signature(auth_token, url, nonce, params),
         NONCE_HEADER: nonce,
