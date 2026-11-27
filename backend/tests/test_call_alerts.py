@@ -297,6 +297,62 @@ def test_silence_that_transcribes_to_nothing_is_not_counted_as_poor_audio():
     assert _standing(service.refresh(_call(), None)) == {(AUDIO, "")}
 
 
+def test_a_noisy_line_is_poor_audio():
+    service = _service()
+    call = _call()
+
+    for snr in (12.0, 5.0):
+        service.note_audio("call-1", True, snr)
+    assert service.refresh(call, None) == ()  # too few measured yet
+
+    service.note_audio("call-1", True, 6.4)
+    alerts = service.refresh(call, None)
+    assert _standing(alerts) == {(AUDIO, "")}
+    assert alerts[0].message == "Poor audio: heavy background noise (speech only about 6 dB above it)."
+
+    # The line clears up: the median rises above the threshold.
+    for _ in range(4):
+        service.note_audio("call-1", True, 20.0)
+    assert _standing(service.refresh(call, None)) == set()
+
+
+def test_unrecognised_speech_comes_before_noise_and_the_sweep_sees_noise():
+    service = _service()
+    for _ in range(3):
+        service.note_audio("call-1", False, 3.0)
+    alerts = service.refresh(_call(), None)
+    assert "nothing could be made of" in alerts[0].message
+
+    other = _service()
+    for _ in range(3):
+        other.note_audio("call-1", True, 3.0)
+    assert other.sweep(["call-1"], {}) == {"call-1"}
+    assert "background noise" in other.list_for_call("call-1")[0].message
+
+
+def test_the_noise_rule_can_be_turned_off_and_reads_older_entries():
+    service = _service(snr_below_db=0.0)
+    for _ in range(4):
+        service.note_audio("call-1", True, 2.0)
+    assert service.refresh(_call(), None) == ()
+
+    # Entries noted before the signal-to-noise ratio was measured (a plain
+    # bool) still count as before.
+    service = _service()
+    service._live_state.set_json("audio_quality:call-1", [False, False, [False, None]], 60)
+    assert _standing(service.refresh(_call(), None)) == {(AUDIO, "")}
+
+
+def test_the_chunks_noise_is_passed_on():
+    service = _service()
+    noisy = BufferedAudioChunk(
+        audio=b"\x00\x00", start_time=0.0, end_time=1.0, has_speech=True, snr_db=4.0
+    )
+    for _ in range(3):
+        _note_audio(service, "call-1", noisy, recognised=True)
+    assert _standing(service.refresh(_call(), None)) == {(AUDIO, "")}
+
+
 def test_the_rules_come_from_the_settings():
     settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
@@ -304,6 +360,7 @@ def test_the_rules_come_from_the_settings():
         alert_high_severity_categories=" Hygiene , Staff Behaviour ,",
         alert_low_confidence_below=0.5,
         alert_poor_audio_unrecognised_chunks=2,
+        alert_poor_audio_snr_below_db=5,
     )
 
     rules = AlertRules.from_settings(settings)
@@ -311,6 +368,7 @@ def test_the_rules_come_from_the_settings():
     assert rules.uncovered_after_seconds == 20
     assert rules.high_severity_categories == {"hygiene", "staff behaviour"}
     assert (rules.low_confidence_below, rules.unrecognised_chunks) == (0.5, 2)
+    assert rules.snr_below_db == 5
     defaults = AlertRules.from_settings(Settings(_env_file=None))  # type: ignore[call-arg]
     assert defaults == AlertRules()
 

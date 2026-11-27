@@ -241,6 +241,26 @@ class Settings(BaseSettings):
     # mishears words and the language most.
     plivo_stream_min_speech_seconds: float = 2.5
     plivo_stream_silence_rms: int = 350
+    # Clean each track of live audio before speech-to-text and speaker
+    # separation: a high-pass at AUDIO_HIGHPASS_HZ (hum, rumble) and light
+    # spectral noise reduction, its noise learned from the quietest moments
+    # of the call. Strength 0 to 1 (0: high-pass only). Adds 32 ms of delay
+    # and a few ms of CPU per second of audio. The stored recording is
+    # always the audio as it came in. Off: the audio goes on exactly as
+    # before. On test recordings it lowered WER a little overall (13.5% to
+    # 13.0% clean, 18.7% to 17.6% with noise at 5 dB) but made two noisy
+    # real calls a little worse; see scripts/evaluate_noise_filter.py.
+    audio_noise_filter_enabled: bool = True
+    audio_noise_reduction_strength: float = 0.5
+    audio_highpass_hz: float = 90.0
+    # How each line sounds (pitch, loudness, speaking rate), against the
+    # same speaker earlier in the call: a calm, raised or agitated voice,
+    # kept on the line and shown beside the customer's lines.
+    voice_tone_enabled: bool = True
+    # Tell the tone analysis how the customer sounded ("[voice: raised]"
+    # on the line), and let a clearly agitated voice move a neutral line
+    # to negative (never further, never anything else).
+    voice_tone_affects_sentiment: bool = True
     # Who an incoming call is connected to: comma-separated phone numbers
     # (E.164) and/or SIP endpoints (sip:icr@example.com), rung together.
     # When set, both sides are streamed as separate tracks: the caller
@@ -376,6 +396,10 @@ class Settings(BaseSettings):
     # (when the recogniser gives one) is below the second value.
     alert_poor_audio_unrecognised_chunks: int = 3
     alert_poor_audio_confidence_below: float = 0.6
+    # Poor audio, too, when the speech of the last stretches is less than
+    # this many dB above the background noise (median); 0 turns it off.
+    # Measured whether or not AUDIO_NOISE_FILTER_ENABLED is on.
+    alert_poor_audio_snr_below_db: float = 8.0
     # "combined": during a call, complaints, sentiment and escalation come
     # from one LLM request (each part asked separately if its answer is
     # unusable); "separate": three requests. The final analysis after the

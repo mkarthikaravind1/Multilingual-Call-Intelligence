@@ -5,6 +5,7 @@ import { formatElapsedSeconds } from '../../../format/time'
 import { lineToneKey } from '../../../format/tone'
 import { formatAiStatus } from '../adapters/toViewModel'
 import { isUnclearAudio, unclearAudioHint } from '../audioClarity'
+import { voiceCueHint, voiceCueLabel, voiceCueOf } from '../voiceCue'
 import { useTranscriptFollow } from '../hooks/useTranscriptFollow'
 import {
   LIVE_ORDER_LABELS,
@@ -118,6 +119,8 @@ const TranscriptTurn = memo(function TranscriptTurn({
 }: TranscriptTurnProps) {
   const tone = lineToneKey(turn.sentiment)
   const kind = speakerKind(turn.speakerRole)
+  // How the customer sounded; the executive's own voice is not shown.
+  const voiceCue = kind === 'icr' ? null : voiceCueOf(turn.voiceTone)
   // Each cue has one job: position and label say who spoke, the amber
   // edge says it matters, and the tone is a small dot with its name.
   const className = [
@@ -174,10 +177,31 @@ const TranscriptTurn = memo(function TranscriptTurn({
           )}
         </span>
 
+        {voiceCue && turn.voiceTone && (
+          <span
+            className={`live-call__voice-tag live-call__voice-tag--${voiceCue}`}
+            title={voiceCueHint(turn.voiceTone, turn.sentimentVoiceAdjusted) || undefined}
+          >
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
+              <path
+                d="M3 6v4M6 4v8M9 2v12M12 5v6"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
+            {voiceCueLabel(voiceCue)}
+          </span>
+        )}
+
         {tone && (
           <span className="live-call__turn-tone">
             <span className={`tone-dot tone-dot--${tone}`} aria-hidden="true" />
             {humanizeLabel(tone)}
+            {turn.sentimentVoiceAdjusted && (
+              <span className="visually-hidden"> (moved from Neutral by the voice)</span>
+            )}
           </span>
         )}
       </div>

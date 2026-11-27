@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from functools import partial
 from typing import TypeVar
 
 from app.ai.complaint.llm_provider import LLMComplaintProvider
@@ -9,6 +10,7 @@ from app.ai.live_analysis.llm_provider import LLMLiveAnalysisProvider
 from app.ai.sentiment.llm_provider import LLMSentimentProvider
 from app.ai.question.provider import QuestionSuggestionProvider
 from app.ai.sentiment.provider import SentimentAnalysisProvider
+from app.audio.noise_filter import clean_recording
 from app.api.dependencies import ApiServices
 from app.composition.live_processing import build_live_chunk_processing_service
 from app.services.call_recording_store import CallRecordingStore
@@ -802,6 +804,15 @@ def _build_retranscription(
         window_seconds=settings.post_call_retranscription_window_seconds,
         workers=settings.post_call_retranscription_workers,
         silence_rms=settings.plivo_stream_silence_rms,
+        clean=(
+            partial(
+                clean_recording,
+                strength=min(max(settings.audio_noise_reduction_strength, 0.0), 1.0),
+                highpass_hz=max(settings.audio_highpass_hz, 0.0),
+            )
+            if settings.audio_noise_filter_enabled
+            else None
+        ),
     ).retranscribe
     return call_recording_store, transcript_reviser
 

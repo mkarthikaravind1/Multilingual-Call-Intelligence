@@ -15,6 +15,7 @@ from app.domain.conversation import (
     UtteranceIdInUseError,
 )
 from app.domain.utterance import SpeakerRole, Utterance
+from app.domain.voice_tone import VoiceTone
 from app.infrastructure.database.models import ConversationModel, UtteranceModel
 from app.services.conversation_repository import ConversationRepository
 
@@ -31,6 +32,8 @@ def _utterance_to_domain(model: UtteranceModel) -> Utterance:
         sentiment=None if model.sentiment is None else SentimentLabel(model.sentiment),
         sentiment_confidence=model.sentiment_confidence,
         complaint_categories=tuple(model.complaint_categories or ()),
+        voice_tone=VoiceTone.from_stored(model.voice_cue, model.voice_features),
+        sentiment_voice_adjusted=bool(model.sentiment_voice_adjusted),
     )
 
 
@@ -65,6 +68,10 @@ def _write_utterance(model: UtteranceModel, utterance: Utterance) -> UtteranceMo
     model.sentiment_confidence = utterance.sentiment_confidence
     # NULL rather than an empty list: most lines raise nothing.
     model.complaint_categories = list(utterance.complaint_categories) or None
+    tone = utterance.voice_tone
+    model.voice_cue = None if tone is None or tone.cue is None else tone.cue.value
+    model.voice_features = None if tone is None else tone.to_dict()
+    model.sentiment_voice_adjusted = utterance.sentiment_voice_adjusted
     return model
 
 

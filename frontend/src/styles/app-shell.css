@@ -1231,6 +1231,37 @@
   cursor: help;
 }
 
+/* How the customer sounded (pitch, loudness, pace against their usual).
+   Calm stays muted; raised and agitated take the tone colours, still
+   smaller than the line's own tone. Doubled class: .panel span would
+   otherwise mute the colours. */
+.live-call__voice-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: help;
+}
+
+.live-call__voice-tag.live-call__voice-tag--raised {
+  border-color: var(--tone-frustrated);
+  color: var(--color-text);
+}
+
+.live-call__voice-tag.live-call__voice-tag--raised svg {
+  color: var(--tone-frustrated);
+}
+
+.live-call__voice-tag.live-call__voice-tag--agitated {
+  border-color: var(--tone-escalating);
+  color: var(--tone-escalating);
+}
+
 .live-call__timestamp {
   margin-left: auto;
   color: var(--color-text-muted);

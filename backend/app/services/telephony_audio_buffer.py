@@ -2,8 +2,19 @@ import audioop
 import io
 import wave
 from dataclasses import dataclass
+from typing import Protocol
 
 from app.ai.asr.provider import ASRResult
+
+
+class AudioCleaner(Protocol):
+    """Cleans a track's audio as it arrives (see TrackNoiseFilter)."""
+
+    def process(self, pcm: bytes) -> bytes: ...
+
+    def take_snr(self) -> float | None: ...
+
+    def drain(self) -> bytes: ...
 
 
 class TelephonyAudioBufferError(Exception):
@@ -27,6 +38,9 @@ class BufferedAudioChunk:
     # The chunk's text, when the streaming recogniser already heard it
     # (times count from the start of the chunk).
     transcribed: ASRResult | None = None
+    # The speech's signal-to-noise ratio in dB, as it came in; None when
+    # not measured (no cleaner, or too little speech).
+    snr_db: float | None = None
 
     @property
     def duration(self) -> float:
@@ -51,6 +65,10 @@ class TelephonyAudioBuffer:
     continues the previous chunk's (a pause can straddle a time-limit cut),
     so speech cut by the time limit can be joined back into one utterance.
     With pause detection off, chunks never continue one another.
+
+    A cleaner, when given, cleans each frame accepted (after the duplicate
+    check, before pause detection) and measures each chunk's
+    signal-to-noise ratio.
     """
 
     def __init__(
@@ -63,6 +81,7 @@ class TelephonyAudioBuffer:
         min_speech_seconds: float = 1.0,
         silence_rms: int = 350,
         start_time: float = 0.0,
+        cleaner: AudioCleaner | None = None,
     ) -> None:
         if sample_rate <= 0:
             raise TelephonyAudioBufferError("sample_rate must be positive.")
@@ -91,18 +110,32 @@ class TelephonyAudioBuffer:
         self._silence_run_bytes = self._pause_bytes
         self._chunk_has_speech = False
         self._continues_previous = False
+        self._cleaner = cleaner
 
-    def accept(self, sequence: int | None, audio: bytes) -> bool:
+    def accept(self, sequence: int | None, audio: bytes, *, clean: bool = True) -> bool:
         """Append a frame's audio unless it's a duplicate or out-of-order
-        replay of one already seen. Returns False if the frame was dropped."""
+        replay of one already seen. Returns False if the frame was dropped.
+        clean=False: the audio was cleaned already."""
         if sequence is not None and self._last_sequence is not None and sequence <= self._last_sequence:
             return False
         if sequence is not None:
             self._last_sequence = sequence
+        if audio and clean and self._cleaner is not None:
+            audio = self._cleaner.process(audio)
         if audio:
             self._pending.extend(audio)
             self._track_speech(audio)
         return True
+
+    def drain_cleaner(self) -> None:
+        """The stream ends: take in what the cleaner still holds back (its
+        delay), so the end of the speech is not lost."""
+        if self._cleaner is None:
+            return
+        tail = self._cleaner.drain()
+        if tail:
+            self._pending.extend(tail)
+            self._track_speech(tail)
 
     def should_flush(self) -> bool:
         if len(self._pending) >= self._flush_after_bytes:
@@ -164,6 +197,7 @@ class TelephonyAudioBuffer:
             ends_on_pause=ends_on_pause,
             continues_previous=continues_previous,
             has_speech=has_speech,
+            snr_db=self._cleaner.take_snr() if self._cleaner is not None else None,
         )
 
 

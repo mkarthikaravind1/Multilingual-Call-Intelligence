@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from enum import Enum
 from app.domain.sentiment import SentimentLabel
+from app.domain.voice_tone import VoiceTone
 from app.core.constants import SUPPORTED_LANGUAGES
 
 class SpeakerRole(str, Enum):
@@ -25,6 +26,13 @@ class Utterance:
     # The complaint categories this line raises, once the analysis has
     # found them; empty until then, and for a line that raises none.
     complaint_categories: tuple[str, ...] = ()
+    # How the line sounded (pitch, loudness, speaking rate against the
+    # speaker's usual), when it was measured; None for lines without audio
+    # to measure, or too short.
+    voice_tone: VoiceTone | None = None
+    # The line's tone was moved from neutral to negative by an agitated
+    # voice (see VOICE_TONE_AFFECTS_SENTIMENT).
+    sentiment_voice_adjusted: bool = False
 
     def __post_init__(self) -> None:
         if not self.utterance_id.strip():

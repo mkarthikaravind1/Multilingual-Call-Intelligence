@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from app.ai.sentiment.provider import SentimentLabel
+from app.domain.voice_tone import VoiceCue
 from app.domain.call_alert import CallAlertType, QuestionOutcomeChoice
 from app.domain.call_customer import CustomerMatchStatus
 from app.domain.complaint_coverage import ComplaintCoverageStatus
@@ -166,6 +167,19 @@ class CompleteCallRequest(_Request):
     # Left out (or null): now, by the server's clock.
     end_time: ClientTime | None = None
 
+class VoiceToneResponse(_Response):
+    cue: VoiceCue | None = None
+    pitch_hz: float | None = None
+    pitch_range_semitones: float | None = None
+    loudness_db: float
+    # Words per second.
+    speaking_rate: float | None = None
+    # Against the speaker's usual voice in this call.
+    pitch_change_semitones: float | None = None
+    loudness_change_db: float | None = None
+    rate_ratio: float | None = None
+
+
 class UtteranceResponse(_Response):
     utterance_id: str
     transcript: str
@@ -182,6 +196,12 @@ class UtteranceResponse(_Response):
     # found them; multi_category: it covers more than one.
     complaint_categories: list[str] = []
     multi_category: bool = False
+    # How the line sounded, when measured: a cue (calm, raised, agitated;
+    # null before the speaker has a usual voice to compare with) and the
+    # numbers behind it.
+    voice_tone: VoiceToneResponse | None = None
+    # The voice moved this line's tone from neutral to negative.
+    sentiment_voice_adjusted: bool = False
 
 class HoldPeriodResponse(_Response):
     started_at: float

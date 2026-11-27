@@ -1,4 +1,4 @@
-import type { CallDirection, CallPhase } from './dto'
+import type { CallDirection, CallPhase, VoiceToneDto } from './dto'
 import type { EscalationLevel, EscalationStatus } from '../../escalation/types/dto'
 import type { EscalationViewModel } from '../../escalation/types/view-models'
 
@@ -15,6 +15,9 @@ export interface TranscriptTurnViewModel {
   // The complaint categories this line raises; several: multiCategory.
   complaintCategories: string[]
   multiCategory: boolean
+  // How the line sounded; null when not measured.
+  voiceTone: VoiceToneDto | null
+  sentimentVoiceAdjusted: boolean
 }
 
 export interface ComplaintViewModel {

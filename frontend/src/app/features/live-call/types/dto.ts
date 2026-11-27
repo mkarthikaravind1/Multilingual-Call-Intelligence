@@ -23,6 +23,22 @@ export interface UtteranceDto extends UtteranceRequestDto {
   // found them; multi_category: it covers more than one.
   complaint_categories?: string[]
   multi_category?: boolean
+  // How the line sounded, when measured (see voiceCue.ts); the voice
+  // moved its tone from neutral to negative: sentiment_voice_adjusted.
+  voice_tone?: VoiceToneDto | null
+  sentiment_voice_adjusted?: boolean
+}
+
+export interface VoiceToneDto {
+  // calm, raised or agitated; null before the speaker has a usual voice.
+  cue: string | null
+  pitch_hz?: number | null
+  pitch_range_semitones?: number | null
+  loudness_db: number
+  speaking_rate?: number | null
+  pitch_change_semitones?: number | null
+  loudness_change_db?: number | null
+  rate_ratio?: number | null
 }
 
 // Where a call stands: ringing (incoming or outgoing), connected, on

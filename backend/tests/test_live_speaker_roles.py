@@ -532,6 +532,12 @@ def test_two_track_stream_transcribes_each_side_with_its_role(monkeypatch):
             return ASRResult(f"line {self.calls}", "en", 0.0, 0.01, 0.9)
 
     asr = _TrackASR()
+    # 10 ms frames cut into 10 ms chunks: shorter than the noise filter's
+    # 32 ms delay, which this test of track roles is not about.
+    from app.core.config import get_settings
+
+    unfiltered = get_settings().model_copy(update={"audio_noise_filter_enabled": False})
+    monkeypatch.setattr("app.api.v1.telephony_ws.get_settings", lambda: unfiltered)
     client, services = _build_client(
         monkeypatch,
         asr_provider=asr,

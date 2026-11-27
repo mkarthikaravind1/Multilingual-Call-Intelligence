@@ -233,6 +233,19 @@ SPEAKER_ROLES_DECIDED = REGISTRY.register(
         ("method",),
     )
 )
+VOICE_SENTIMENT_ADJUSTMENTS = REGISTRY.register(
+    Counter(
+        "voice_sentiment_adjustments_total",
+        "Customer lines the words rated neutral that an agitated voice moved to negative.",
+    )
+)
+VOICE_TONES = REGISTRY.register(
+    Counter(
+        "voice_tones_total",
+        "Live lines given a voice cue, by cue (calm, raised, agitated, none: no baseline yet).",
+        ("cue",),
+    )
+)
 POST_CALL_REPAIRS = REGISTRY.register(
     Counter(
         "post_call_repairs_total",

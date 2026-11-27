@@ -16,6 +16,8 @@ class UtteranceSentiment:
     # The line as it was when rated: a line that has changed since (live
     # speech continued it) is rated again rather than given this tone.
     transcript: str
+    # An agitated voice moved the words' neutral to negative.
+    voice_adjusted: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.label, SentimentLabel):

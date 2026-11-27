@@ -112,7 +112,7 @@ class LLMLiveAnalysisProvider:
     ) -> LLMRequest:
         # Numbered: complaints name the lines that raise them, and the
         # sentiment task the lines it rates.
-        transcript = numbered_transcript(conversation)
+        transcript = numbered_transcript(conversation, voice_hints=self._sentiment.voice_hints)
         keys = '"complaints", "sentiment"'
         escalation_task = ""
         if self._escalation is not None:
