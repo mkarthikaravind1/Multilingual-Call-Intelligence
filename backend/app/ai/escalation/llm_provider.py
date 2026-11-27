@@ -13,7 +13,7 @@ from app.ai.escalation.rule_based_provider import (
 )
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
-from app.ai.llm.transcript import fit_lines
+from app.ai.llm.transcript import CALL_DATA_RULE, call_data, fit_lines
 from app.domain.escalation import (
     EscalationAssessment,
     EscalationLevel,
@@ -84,7 +84,8 @@ class LLMEscalationProvider(EscalationDetectionProvider):
             "representative) and a customer, and flag signs that the call is escalating "
             "and needs a supervisor. The conversation may be in Tamil, Telugu, Kannada, "
             "Malayalam, English or a mix.\n\n"
-            f"Conversation:\n{transcript}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation:\n{call_data(transcript)}\n\n"
             f"Complaints so far: {complaints}\n"
             f"Customer tone: {tone}\n\n"
             f"Signal types: {_SIGNAL_TYPES}\n"

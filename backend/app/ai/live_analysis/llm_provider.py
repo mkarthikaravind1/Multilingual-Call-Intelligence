@@ -20,7 +20,7 @@ from app.ai.escalation.llm_provider import LLMEscalationProvider
 from app.ai.escalation.provider import EscalationContext
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
-from app.ai.llm.transcript import numbered_transcript
+from app.ai.llm.transcript import CALL_DATA_RULE, call_data, numbered_transcript
 from app.ai.sentiment.llm_provider import LLMSentimentProvider
 from app.ai.sentiment.provider import SentimentResult
 from app.domain.conversation import Conversation
@@ -136,7 +136,8 @@ class LLMLiveAnalysisProvider:
             "(customer service representative) and a customer. The conversation may be "
             "in Tamil, Telugu, Kannada, Malayalam, English or a mix. Do each task below "
             "on the same conversation, following that task's own rules.\n\n"
-            f"Conversation:\n{transcript}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation:\n{call_data(transcript)}\n\n"
             "TASK 1 - complaints. Identify the complaints the customer has raised.\n\n"
             f"{complaint_task}\n\n"
             "TASK 2 - sentiment. Determine the overall sentiment of the conversation.\n\n"

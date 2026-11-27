@@ -167,6 +167,72 @@ def _rate_calls(limit: int | None) -> None:
             break
 
 
+def _erase_customer(phone: str | None, customer_id: str | None, apply: bool) -> None:
+    """Every call linked to one customer, and all stored about them, erased
+    (a customer's request under India's DPDP Act, say). A dry run unless
+    apply; the erasure itself is written to the audit log."""
+    import hashlib
+
+    from app.domain.phone_number import normalize_phone_number
+    from app.services.audit_log import AuditEntry
+    from app.services.call_erasure import CallErasureService
+    from app.services.object_storage import build_object_storage
+
+    settings = get_settings()
+    numbers: list[str] = []
+    if phone:
+        normalized = normalize_phone_number(phone, settings.phone_default_country_code)
+        if normalized is None:
+            sys.exit("That is not a phone number.")
+        # As stored ("+91..."), and as an older call may have kept it.
+        numbers = sorted({normalized, normalized.lstrip("+"), phone.strip()})
+    repositories = build_production_repositories(settings)
+    service = CallErasureService(
+        repositories.call_erasure,
+        recording_dir=settings.recording_dir,
+        storage=build_object_storage(settings),
+    )
+    call_ids = service.calls_of_customer(numbers, customer_id)
+    if not call_ids:
+        print("No calls are linked to that customer; nothing to erase.")
+        return
+    print(f"{len(call_ids)} calls are linked to that customer:")
+    for call_id in call_ids:
+        print(f"  {call_id}")
+    if not apply:
+        print("Dry run: nothing was erased. Run it again with --yes to erase them for good.")
+        return
+    erased = service.erase_calls(call_ids)
+    # Who it was is not written down: only a fingerprint, to answer "was
+    # this customer's erasure done?" later.
+    who = hashlib.sha256((phone or customer_id or "").strip().encode("utf-8")).hexdigest()[:16]
+    repositories.audit_log.add_many(
+        [
+            AuditEntry(
+                occurred_at=time.time(),
+                action="erase_customer",
+                method="CLI",
+                path="python -m app.cli erase-customer",
+                status_code=200,
+                role="operator",
+                target_type="customer",
+                target_id=who,
+                detail={
+                    "calls": len(erased.call_ids),
+                    "recordings": len(erased.recording_files),
+                    "offsite_copies": len(erased.archive_keys),
+                    "operator": getpass.getuser(),
+                },
+            )
+        ]
+    )
+    print(
+        f"Erased {len(erased.call_ids)} calls, {len(erased.recording_files)} recordings and "
+        f"{len(erased.archive_keys)} off-site copies. Database backups taken before now still "
+        f"hold them until they expire (BACKUP_RETENTION_DAYS); the CRM is not changed."
+    )
+
+
 def _service() -> UserManagementService:
     repository = build_production_repositories().user
     return UserManagementService(repository, AuthService(repository))
@@ -209,7 +275,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     rate.add_argument("--limit", type=int, default=None, help="Rate at most this many calls.")
 
+    erase = commands.add_parser(
+        "erase-customer",
+        help="Erase every call linked to one customer, and all stored about them.",
+    )
+    who = erase.add_mutually_exclusive_group(required=True)
+    who.add_argument("--phone", help="The number the customer called from or was called on.")
+    who.add_argument("--customer-id", help="The customer's id in the CRM.")
+    erase.add_argument("--yes", action="store_true", help="Do it (default: a dry run).")
+
     args = parser.parse_args(argv)
+    if args.command == "erase-customer":
+        _erase_customer(args.phone, args.customer_id, args.yes)
+        return 0
     if args.command == "rate-calls":
         _rate_calls(args.limit)
         return 0

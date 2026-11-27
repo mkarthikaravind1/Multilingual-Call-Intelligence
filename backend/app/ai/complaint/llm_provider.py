@@ -8,7 +8,7 @@ from app.ai.complaint.provider import (
 from app.ai.learning_guidance import format_learning_guidance
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
-from app.ai.llm.transcript import numbered_transcript
+from app.ai.llm.transcript import CALL_DATA_RULE, call_data, numbered_transcript
 from app.domain.complaint_category import ComplaintCategory
 from app.domain.conversation import Conversation
 from app.domain.runtime_improvement_context import RuntimeImprovementContext
@@ -93,7 +93,8 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
             "(customer service representative) and a customer, and identify the "
             "complaints the customer has raised.\n\n"
             f"Complaint categories:\n{categories}\n\n"
-            f"Conversation:\n{numbered_transcript(conversation)}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation:\n{call_data(numbered_transcript(conversation))}\n\n"
             f"Rules:\n{rules}\n\n"
             f"{format_learning_guidance(learning_context)}"
             "Respond with ONLY a JSON array and nothing else "

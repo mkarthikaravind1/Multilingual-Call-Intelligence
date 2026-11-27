@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from app.ai.llm.transcript import CALL_DATA_RULE, call_data
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
 from app.domain.communication_rating import CommunicationRating, Grade
@@ -97,8 +98,9 @@ def build_prompt(conversation: Conversation) -> str:
         "Grades: \"good\", \"moderate\" or \"bad\". \"overall\" is your grade for the "
         "executive's communication as a whole. When the executive says very little, "
         "grade what there is and say so in the reason.\n\n"
+        f"{CALL_DATA_RULE}\n"
         "Transcript:\n"
-        f"{transcript_text(conversation)}\n\n"
+        f"{call_data(transcript_text(conversation))}\n\n"
         "Respond with ONLY a JSON object (no markdown, no commentary):\n"
         '{"overall": "...", "politeness": "...", "clarity": "...", "empathy": "...", '
         '"reason": "one sentence in English, at most 30 words, on what decided the grades"}'

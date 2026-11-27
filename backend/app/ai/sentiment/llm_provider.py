@@ -4,7 +4,7 @@ from typing import Any
 from app.ai.learning_guidance import format_learning_guidance
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
-from app.ai.llm.transcript import fit_lines, numbered_transcript
+from app.ai.llm.transcript import CALL_DATA_RULE, call_data, fit_lines, numbered_transcript
 from app.ai.sentiment.provider import (
     SentimentAnalysisProvider,
     SentimentLabel,
@@ -124,7 +124,8 @@ class LLMSentimentProvider(SentimentAnalysisProvider):
             "You analyse a transcript of an automotive service call between an ICR "
             "(customer service representative) and a customer, and determine the "
             "overall sentiment of the conversation.\n\n"
-            f"Conversation:\n{transcript_for(conversation, lines)}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation:\n{call_data(transcript_for(conversation, lines))}\n\n"
             f"Rules:\n{rules}\n\n"
             f"{format_learning_guidance(learning_context)}"
             f"{_lines_task(lines)}"

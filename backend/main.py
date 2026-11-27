@@ -92,6 +92,7 @@ def build_app():
         communication_rating_repository=repositories.communication_rating,
         communication_rater=CommunicationRater(llm_client, settings.groq_model).rate,
         emerging_complaint_provider=create_emerging_complaint_provider(llm_client, settings),
+        call_erasure_store=repositories.call_erasure,
     )
     services = dataclasses.replace(
         services,

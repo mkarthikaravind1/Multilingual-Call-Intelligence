@@ -115,6 +115,7 @@ from app.infrastructure.database.repositories.report_layout_repository import (
 )
 from app.services.report_layout import ReportLayoutRepository
 from app.domain.call_number import CallNumbers
+from app.infrastructure.database.repositories.call_erasure import PostgresCallErasure
 from app.infrastructure.database.repositories.call_numbers import PostgresCallNumbers
 from app.services.ai_log import AiLogRepository
 from app.services.audit_log import AuditLogRepository
@@ -163,6 +164,8 @@ class PostgresRepositories:
     communication_rating: CommunicationRatingRepository | None = None
     # Read model over conversations, customers, escalations and complaints.
     call_listing: CallListingQuery | None = None
+    # Removes calls and all stored about them (retention, erasure).
+    call_erasure: PostgresCallErasure | None = None
     session_factory: sessionmaker[Session] | None = None
 
     def ping(self) -> None:
@@ -207,6 +210,7 @@ def build_postgres_repositories(
         report_layout=PostgresReportLayoutRepository(session_factory),
         call_numbers=PostgresCallNumbers(session_factory),
         communication_rating=PostgresCommunicationRatingRepository(session_factory),
+        call_erasure=PostgresCallErasure(session_factory),
         session_factory=session_factory,
     )
 

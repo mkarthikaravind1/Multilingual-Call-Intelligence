@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     recording_encryption_key: str = ""
     # A recording is removed this many days after its call.
     recording_retention_days: float = 90.0
+    # Completed calls - transcript, customer and number, summaries, texts,
+    # complaints and all else stored about them - are erased this many days
+    # after they ended (see app.services.call_erasure). 0: kept for ever.
+    # Choose it from what the business must keep and may keep (India's DPDP
+    # Act: no longer than needed). Checked every LOG_RETENTION_SWEEP_SECONDS.
+    call_retention_days: float = 0.0
     # How often expired recordings are removed (0: never).
     recording_retention_sweep_seconds: float = 3600.0
     # Copies off the server (see app.services.object_storage): each kept

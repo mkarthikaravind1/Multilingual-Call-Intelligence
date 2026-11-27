@@ -7,7 +7,7 @@ from typing import Any
 from app.ai.learning_guidance import format_learning_guidance
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, decode_json
-from app.ai.llm.transcript import fit_lines
+from app.ai.llm.transcript import CALL_DATA_RULE, call_data, fit_lines
 from app.ai.question.provider import (
     OpenComplaint,
     QuestionGenerationContext,
@@ -229,7 +229,8 @@ class LLMQuestionProvider(QuestionSuggestionProvider):
             "automotive service call. You only suggest questions; the ICR decides "
             "whether to ask them.\n\n"
             f"{target}"
-            f"Conversation so far:\n{self._conversation_text(context) or _NO_CONVERSATION}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation so far:\n{call_data(self._conversation_text(context) or _NO_CONVERSATION)}\n\n"
             f"Rules:\n{self._ranked_rules(context, limit)}\n\n"
             f"{format_learning_guidance(context.learning_context)}"
             f"Respond with ONLY a JSON array of at most {limit} items and nothing else "
@@ -312,7 +313,8 @@ class LLMQuestionProvider(QuestionSuggestionProvider):
         prompt = (
             "A call-centre assistant suggests questions for an ICR (customer service "
             "representative) to ask a customer during a live automotive service call.\n\n"
-            f"Conversation so far:\n{self._conversation_text(context)}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation so far:\n{call_data(self._conversation_text(context))}\n\n"
             f"Suggested questions:\n{numbered}\n\n"
             "For each question: has the customer already given the information it asks "
             "for (possibly in other words, e.g. the date they brought the car in, or that "
@@ -356,7 +358,8 @@ class LLMQuestionProvider(QuestionSuggestionProvider):
         prompt = (
             "A call-centre assistant suggests questions for an ICR (customer service "
             "representative) to ask a customer during a live automotive service call.\n\n"
-            f"Conversation so far:\n{self._conversation_text(context)}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation so far:\n{call_data(self._conversation_text(context))}\n\n"
             f"Suggested question: {question}\n\n"
             "Has the customer already given the information this question asks for "
             "(possibly in other words, e.g. the date they brought the car in, or that "
@@ -445,7 +448,8 @@ class LLMQuestionProvider(QuestionSuggestionProvider):
             "automotive service call. You only suggest a question; the ICR decides "
             "whether to ask it.\n\n"
             f"{target}"
-            f"Conversation so far:\n{self._conversation_text(context) or _NO_CONVERSATION}\n\n"
+            f"{CALL_DATA_RULE}\n"
+            f"Conversation so far:\n{call_data(self._conversation_text(context) or _NO_CONVERSATION)}\n\n"
             f"Rules:\n{rules}\n\n"
             f"{format_learning_guidance(context.learning_context)}"
             "Respond with ONLY a single JSON object and nothing else "

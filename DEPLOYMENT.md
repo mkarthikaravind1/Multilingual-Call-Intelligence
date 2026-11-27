@@ -411,6 +411,37 @@ a `request_id`. It is returned to clients as `X-Request-ID` (an incoming
 `X-Request-ID` is reused), so a user's error report can be traced in the
 logs.
 
+## Keeping and erasing customer data
+
+Calls hold personal data: what the customer said, their number, name and
+vehicle, the texts sent to them. Keep them no longer than needed:
+
+- **Retention**: `CALL_RETENTION_DAYS` erases completed calls that many
+  days after they ended, with everything stored about them (transcript,
+  customer link, summaries, texts, alerts, ratings, escalations, complaints,
+  learning records, AI-log prompts, the recording and the off-site copies).
+  0 (the default) keeps them. The check runs every
+  `LOG_RETENTION_SWEEP_SECONDS`, up to 200 calls at a time. Recordings and
+  the logs keep their own, usually shorter, periods.
+- **A customer asks to be erased**: from the backend container, first a dry
+  run that lists their calls, then the same with `--yes`:
+
+  ```bash
+  docker compose -f deploy/docker-compose.prod.yml exec backend \
+    python -m app.cli erase-customer --phone 9845000001
+  docker compose -f deploy/docker-compose.prod.yml exec backend \
+    python -m app.cli erase-customer --phone 9845000001 --yes
+  ```
+
+  (`--customer-id` takes the CRM id instead.) The audit log records that an
+  erasure was done, with a fingerprint of the number, never the number.
+
+Neither reaches database backups already taken (they expire after
+`BACKUP_RETENTION_DAYS`) or the CRM, which is another system. Accepted
+complaint themes keep their name but lose the erased calls and their
+example wording; themes still waiting for review are dropped and found
+again from the calls that remain.
+
 ## Backups
 
 Redis holds only live, reconstructible state. What must survive the server

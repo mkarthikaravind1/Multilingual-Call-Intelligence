@@ -140,6 +140,7 @@ from app.services.price_list_repository import (
     PriceListRepository,
 )
 from app.services.price_list_service import PriceListService
+from app.services.call_erasure import CallErasureService, CallErasureStore
 from app.services.line_rate_limit import LineRateLimit
 from app.services.login_throttle import LoginLimits, LoginThrottle
 from app.domain.managed_category import (
@@ -245,6 +246,8 @@ def build_api_services(
     communication_rating_repository: CommunicationRatingRepository | None = None,
     # Rates how the executive spoke on a call; None: calls are not rated.
     communication_rater: Callable[[Conversation], CommunicationRating | None] | None = None,
+    # Removes calls for good (CALL_RETENTION_DAYS); None: calls are kept.
+    call_erasure_store: CallErasureStore | None = None,
 ) -> ApiServices:
 
     """Build the services the live application uses.
@@ -574,6 +577,15 @@ def build_api_services(
         ai_log,
         data_safety,
         communication_rating_service if communication_rater is not None else None,
+        None
+        if call_erasure_store is None
+        else CallErasureService(
+            call_erasure_store,
+            # Recordings kept while recording was on are removed too.
+            recording_dir=settings.recording_dir,
+            storage=data_safety.storage,
+            retention_days=settings.call_retention_days,
+        ),
     )
     telephony_provider = _optional(
         lambda: create_telephony_provider(settings), "Telephony provider is not available"
@@ -904,6 +916,7 @@ def _build_background_jobs(
     ai_log: AiLog | None = None,
     data_safety: DataSafety | None = None,
     communication_rating_service: CommunicationRatingService | None = None,
+    call_erasure: CallErasureService | None = None,
 ) -> BackgroundJobRunner:
     """The periodic jobs; one with interval 0 is not run."""
     stale_call_sweeper = StaleCallSweeper(
@@ -965,6 +978,13 @@ def _build_background_jobs(
                 "ai_log_retention",
                 settings.log_retention_sweep_seconds if ai_log else 0.0,
                 lambda: ai_log.purge_expired(),
+            ),
+            PeriodicJob(
+                "call_retention",
+                settings.log_retention_sweep_seconds
+                if call_erasure is not None and call_erasure.retention_days > 0
+                else 0.0,
+                lambda: call_erasure.purge_expired(),
             ),
             PeriodicJob(
                 "communication_rating",
