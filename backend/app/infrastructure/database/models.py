@@ -22,7 +22,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.sql import func
+from sqlalchemy.sql import false as sa_false, func
 
 from app.infrastructure.database.base import Base
 
@@ -74,6 +74,14 @@ class UtteranceModel(Base):
     # analysed yet). More than one: the line covers several issues.
     complaint_categories: Mapped[list[str] | None] = mapped_column(
         JSON(none_as_null=True), nullable=True
+    )
+    # How the line sounded: its voice cue (calm, raised, agitated; NULL
+    # before the speaker has a baseline) and the numbers behind it (NULL
+    # when not measured).
+    voice_cue: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    voice_features: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    sentiment_voice_adjusted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa_false()
     )
 
     conversation: Mapped["ConversationModel"] = relationship(back_populates="utterances")

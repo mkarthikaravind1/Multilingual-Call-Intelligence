@@ -9,6 +9,7 @@ sent anywhere.
 
 import dataclasses
 import logging
+import statistics
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
@@ -33,6 +34,9 @@ logger = logging.getLogger(__name__)
 AUDIO_CHUNKS_REMEMBERED = 6
 AUDIO_LINES_AVERAGED = 5
 _AUDIO_TTL_SECONDS = 4 * 3600.0
+# A noisy line is judged from at least this many of the remembered chunks
+# whose signal-to-noise ratio was measured.
+_MIN_SNR_CHUNKS = 3
 # The subject of a poor-audio alert raised from the lines' transcription
 # confidence (the one raised from unrecognised speech has none). Kept
 # apart because only the second can be judged without the transcript.
@@ -61,6 +65,9 @@ class AlertRules:
     # confidence (when the speech recogniser gives one) is below this.
     unrecognised_chunks: int = 3
     transcription_confidence_below: float = 0.6
+    # Poor audio: the median signal-to-noise ratio (dB) of the remembered
+    # chunks is below this; 0 turns the rule off.
+    snr_below_db: float = 8.0
     # A negative tone the analysis is at least this sure of.
     negative_sentiment_min_confidence: float = 0.6
 
@@ -76,6 +83,7 @@ class AlertRules:
             low_confidence_below=settings.alert_low_confidence_below,
             unrecognised_chunks=settings.alert_poor_audio_unrecognised_chunks,
             transcription_confidence_below=settings.alert_poor_audio_confidence_below,
+            snr_below_db=settings.alert_poor_audio_snr_below_db,
             negative_sentiment_min_confidence=settings.alert_negative_sentiment_min_confidence,
         )
 
@@ -124,33 +132,35 @@ class CallAlertService:
 
     # --- Audio quality, as the stream reports it ---
 
-    def note_audio(self, call_id: str, recognised: bool) -> None:
+    def note_audio(self, call_id: str, recognised: bool, snr_db: float | None = None) -> None:
         """A chunk of audio with someone speaking in it was transcribed
-        (recognised) or nothing could be made of it."""
+        (recognised) or nothing could be made of it; snr_db is its
+        signal-to-noise ratio, when it was measured."""
         try:
             recent = list(self._live_state.get_json(_audio_key(call_id)) or [])
-            recent = (recent + [bool(recognised)])[-AUDIO_CHUNKS_REMEMBERED:]
+            entry = [bool(recognised), None if snr_db is None else round(float(snr_db), 1)]
+            recent = (recent + [entry])[-AUDIO_CHUNKS_REMEMBERED:]
             self._live_state.set_json(_audio_key(call_id), recent, _AUDIO_TTL_SECONDS)
         except Exception:
             logger.exception("Could not note the audio quality of call %r", call_id)
 
-    def _unrecognised_chunks(self, call_id: str) -> int:
+    def _audio_quality(self, call_id: str) -> "_AudioQuality":
         try:
             recent = self._live_state.get_json(_audio_key(call_id)) or []
         except Exception:
             logger.exception("Could not read the audio quality of call %r", call_id)
-            return 0
-        return sum(1 for recognised in recent if not recognised)
+            return _AudioQuality()
+        return _AudioQuality.of(recent)
 
-    def _unrecognised_chunks_of(self, call_ids: list[str]) -> dict[str, int]:
-        """_unrecognised_chunks for many calls, in one read."""
+    def _audio_quality_of(self, call_ids: list[str]) -> dict[str, "_AudioQuality"]:
+        """_audio_quality for many calls, in one read."""
         try:
             values = self._live_state.get_many_json([_audio_key(c) for c in call_ids])
         except Exception:
             logger.exception("Could not read the audio quality of %d calls", len(call_ids))
             return {}
         return {
-            call_id: sum(1 for recognised in recent or [] if not recognised)
+            call_id: _AudioQuality.of(recent or [])
             for call_id, recent in zip(call_ids, values)
         }
 
@@ -202,12 +212,12 @@ class CallAlertService:
             return set()
         now = self._clock()
         stored_alerts = self._repository.list_for_calls(ids)
-        unrecognised = self._unrecognised_chunks_of(ids)
+        quality = self._audio_quality_of(ids)
         leave = {(CallAlertType.POOR_AUDIO, LOW_TRANSCRIPTION_CONFIDENCE), _NEGATIVE_SENTIMENT}
         changed = set()
         for call_id in ids:
             true_now = self._complaint_conditions(coverages.get(call_id), now)
-            message = self._unrecognised_message(unrecognised.get(call_id, 0))
+            message = self._audio_message(quality.get(call_id, _AudioQuality()))
             if message is not None:
                 true_now[CallAlertType.POOR_AUDIO, ""] = message
             stored = {
@@ -288,17 +298,25 @@ class CallAlertService:
                 )
         return found
 
-    def _unrecognised_message(self, unrecognised: int) -> str | None:
-        if unrecognised < self._rules.unrecognised_chunks:
-            return None
-        return (
-            f"Poor audio: nothing could be made of {unrecognised} of the last "
-            f"{AUDIO_CHUNKS_REMEMBERED} stretches of speech."
-        )
+    def _audio_message(self, quality: "_AudioQuality") -> str | None:
+        """Unrecognised speech first, then a noisy line."""
+        if quality.unrecognised >= self._rules.unrecognised_chunks:
+            return (
+                f"Poor audio: nothing could be made of {quality.unrecognised} of the last "
+                f"{AUDIO_CHUNKS_REMEMBERED} stretches of speech."
+            )
+        snr = quality.median_snr
+        if self._rules.snr_below_db > 0 and snr is not None and snr < self._rules.snr_below_db:
+            return (
+                "Poor audio: heavy background noise "
+                f"(speech only about {max(round(snr), 0)} dB above it)."
+            )
+        return None
 
     def _poor_audio(self, conversation: Conversation) -> dict[tuple[CallAlertType, str], str]:
-        """At most one poor-audio alert: unrecognised speech first."""
-        message = self._unrecognised_message(self._unrecognised_chunks(conversation.call_id))
+        """At most one poor-audio alert: unrecognised speech first, then
+        background noise, then low transcription confidence."""
+        message = self._audio_message(self._audio_quality(conversation.call_id))
         if message is not None:
             return {(CallAlertType.POOR_AUDIO, ""): message}
         confidences = [
@@ -315,6 +333,33 @@ class CallAlertService:
                     )
                 }
         return {}
+
+
+@dataclass(frozen=True)
+class _AudioQuality:
+    """What the remembered chunks of a call say about its audio."""
+
+    unrecognised: int = 0
+    median_snr: float | None = None
+
+    @staticmethod
+    def of(recent: list) -> "_AudioQuality":
+        # Entries are [recognised, snr_db or None]; a plain bool is one
+        # noted before signal-to-noise was measured.
+        unrecognised = 0
+        snrs: list[float] = []
+        for entry in recent:
+            if isinstance(entry, list) and entry:
+                recognised = bool(entry[0])
+                snr = entry[1] if len(entry) > 1 else None
+            else:
+                recognised, snr = bool(entry), None
+            if not recognised:
+                unrecognised += 1
+            if isinstance(snr, (int, float)) and not isinstance(snr, bool):
+                snrs.append(float(snr))
+        median = statistics.median(snrs) if len(snrs) >= _MIN_SNR_CHUNKS else None
+        return _AudioQuality(unrecognised, median)
 
 
 def _audio_key(call_id: str) -> str:

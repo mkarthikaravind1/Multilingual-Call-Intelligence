@@ -4,7 +4,7 @@ from typing import Any
 from app.ai.learning_guidance import format_learning_guidance
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
-from app.ai.llm.transcript import fit_lines, numbered_transcript
+from app.ai.llm.transcript import fit_lines, numbered_transcript, voice_tag
 from app.ai.sentiment.provider import (
     SentimentAnalysisProvider,
     SentimentLabel,
@@ -14,6 +14,8 @@ from app.ai.sentiment.provider import (
 from app.domain.conversation import Conversation
 from app.domain.utterance import SpeakerRole, Utterance
 from app.domain.runtime_improvement_context import RuntimeImprovementContext
+from app.domain.voice_tone import VoiceCue
+from app.observability.metrics import VOICE_SENTIMENT_ADJUSTMENTS
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,14 @@ _GUARDRAILS = (
     "public complaints, refusing to go on). Choose the strongest that clearly applies.",
     "evidence must be one concise sentence explaining the sentiment using only "
     "information present in the conversation; it must not contain invented information.",
+)
+
+# With voice hints: what the tag on a line means.
+_VOICE_RULE = (
+    'A line ending in "[voice: raised]" or "[voice: agitated]" is one where the '
+    "customer's voice was measured as higher or louder (or faster) than their own "
+    "usual in this call. Use it only as a hint: the words decide the tone, and a "
+    "raised voice alone does not make a line negative."
 )
 
 _LABELS = "POSITIVE | NEUTRAL | NEGATIVE | FRUSTRATED | ESCALATING"
@@ -65,14 +75,20 @@ def lines_to_rate(conversation: Conversation) -> dict[int, Utterance]:
     return dict(unrated[-MAX_LINES_PER_REQUEST:])
 
 
-def transcript_for(conversation: Conversation, lines: dict[int, Utterance]) -> str:
+def transcript_for(
+    conversation: Conversation, lines: dict[int, Utterance], *, voice_hints: bool = False
+) -> str:
     """The conversation as the prompt shows it. With lines to rate, every
     line carries its number, so they are named without being sent twice."""
     if not lines:
         return fit_lines(
-            [f"{u.speaker_role.value}: {u.transcript.strip()}" for u in conversation.utterances]
+            [
+                f"{u.speaker_role.value}: {u.transcript.strip()}"
+                f"{voice_tag(u) if voice_hints else ''}"
+                for u in conversation.utterances
+            ]
         )
-    return numbered_transcript(conversation)
+    return numbered_transcript(conversation, voice_hints=voice_hints)
 
 
 def _lines_task(lines: dict[int, Utterance]) -> str:
@@ -93,8 +109,17 @@ def _response_shape(lines: dict[int, Utterance]) -> str:
 
 
 class LLMSentimentProvider(SentimentAnalysisProvider):
-    def __init__(self, llm_client: LLMClient) -> None:
+    """voice_hints: the customer's raised or agitated lines are tagged so
+    in the prompt, and an agitated line the words rate NEUTRAL is rated
+    NEGATIVE (one step, and nothing else is changed)."""
+
+    def __init__(self, llm_client: LLMClient, *, voice_hints: bool = False) -> None:
         self._llm_client = llm_client
+        self.voice_hints = voice_hints
+
+    def _rules(self) -> str:
+        rules = _GUARDRAILS + ((_VOICE_RULE,) if self.voice_hints else ())
+        return "\n".join(f"- {rule}" for rule in rules)
 
     def analyze(
         self,
@@ -118,13 +143,13 @@ class LLMSentimentProvider(SentimentAnalysisProvider):
         conversation: Conversation,
         learning_context: tuple[RuntimeImprovementContext, ...] = (),
     ) -> LLMRequest:
-        rules = "\n".join(f"- {rule}" for rule in _GUARDRAILS)
+        rules = self._rules()
         lines = lines_to_rate(conversation)
         prompt = (
             "You analyse a transcript of an automotive service call between an ICR "
             "(customer service representative) and a customer, and determine the "
             "overall sentiment of the conversation.\n\n"
-            f"Conversation:\n{transcript_for(conversation, lines)}\n\n"
+            f"Conversation:\n{transcript_for(conversation, lines, voice_hints=self.voice_hints)}\n\n"
             f"Rules:\n{rules}\n\n"
             f"{format_learning_guidance(learning_context)}"
             f"{_lines_task(lines)}"
@@ -150,7 +175,7 @@ class LLMSentimentProvider(SentimentAnalysisProvider):
         LLMLiveAnalysisProvider): the same rules and guidance as analyze()'s
         own prompt. With the conversation, its unrated customer lines are
         rated too."""
-        rules = "\n".join(f"- {rule}" for rule in _GUARDRAILS)
+        rules = self._rules()
         lines = {} if conversation is None else lines_to_rate(conversation)
         return (
             f"Rules:\n{rules}\n\n"
@@ -179,7 +204,9 @@ class LLMSentimentProvider(SentimentAnalysisProvider):
             result.label,
             result.confidence,
             result.evidence,
-            _line_tones(data.get("lines"), lines_to_rate(conversation)),
+            _line_tones(
+                data.get("lines"), lines_to_rate(conversation), voice_hints=self.voice_hints
+            ),
         )
 
     @staticmethod
@@ -207,10 +234,13 @@ class LLMSentimentProvider(SentimentAnalysisProvider):
         logger.warning("Discarding invalid LLM sentiment response: %s", reason)
 
 
-def _line_tones(items: Any, asked: dict[int, Utterance]) -> tuple[UtteranceSentiment, ...]:
+def _line_tones(
+    items: Any, asked: dict[int, Utterance], *, voice_hints: bool = False
+) -> tuple[UtteranceSentiment, ...]:
     """The usable line tones in an answer. Line tones are extra: a missing
     or malformed one is left out (that line is asked about again later),
-    and never spoils the overall sentiment."""
+    and never spoils the overall sentiment. With voice_hints, an agitated
+    line the words rate NEUTRAL becomes NEGATIVE (see voice_adjusted)."""
     if not asked or not isinstance(items, list):
         return ()
     tones: dict[int, UtteranceSentiment] = {}
@@ -220,14 +250,36 @@ def _line_tones(items: Any, asked: dict[int, Utterance]) -> tuple[UtteranceSenti
             if isinstance(number, bool) or not isinstance(number, int):
                 number = int(str(number).strip())
             utterance = asked[number]
-            tones[number] = UtteranceSentiment(
+            tone = UtteranceSentiment(
                 utterance_id=utterance.utterance_id,
                 label=SentimentLabel(str(item["label"]).strip().upper()),
                 confidence=item["confidence"],
                 transcript=utterance.transcript,
             )
+            tones[number] = _with_voice(tone, utterance) if voice_hints else tone
         except (KeyError, TypeError, ValueError):
             continue
     if len(tones) < len(asked):
         logger.info("The model rated %d of the %d lines it was asked about", len(tones), len(asked))
     return tuple(tones.values())
+
+
+def _with_voice(tone: UtteranceSentiment, utterance: Utterance) -> UtteranceSentiment:
+    """A clearly agitated voice moves a neutral line one step, to negative.
+    Text stays the main signal: any other label is kept as the words gave
+    it."""
+    voice = utterance.voice_tone
+    if tone.label != SentimentLabel.NEUTRAL or voice is None or voice.cue != VoiceCue.AGITATED:
+        return tone
+    VOICE_SENTIMENT_ADJUSTMENTS.inc()
+    logger.info(
+        "Line %r rated NEUTRAL from its words; its agitated voice makes it NEGATIVE",
+        utterance.utterance_id,
+    )
+    return UtteranceSentiment(
+        utterance_id=tone.utterance_id,
+        label=SentimentLabel.NEGATIVE,
+        confidence=tone.confidence,
+        transcript=tone.transcript,
+        voice_adjusted=True,
+    )

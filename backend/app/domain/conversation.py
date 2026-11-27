@@ -222,7 +222,10 @@ class Conversation:
             tone = tones.get(utterance.utterance_id)
             if tone is not None and tone.transcript == utterance.transcript:
                 updated = replace(
-                    updated, sentiment=tone.label, sentiment_confidence=tone.confidence
+                    updated,
+                    sentiment=tone.label,
+                    sentiment_confidence=tone.confidence,
+                    sentiment_voice_adjusted=getattr(tone, "voice_adjusted", False),
                 )
             entry = raised.get(utterance.utterance_id)
             if entry is not None and entry.transcript == utterance.transcript:

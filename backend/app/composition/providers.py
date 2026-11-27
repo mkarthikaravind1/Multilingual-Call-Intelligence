@@ -198,7 +198,10 @@ def create_sentiment_provider(
 ) -> SentimentAnalysisProvider:
     if llm_client is None:
         llm_client = create_llm_client(settings)
-    return LLMSentimentProvider(llm_client)
+    voice_hints = settings is not None and (
+        settings.voice_tone_enabled and settings.voice_tone_affects_sentiment
+    )
+    return LLMSentimentProvider(llm_client, voice_hints=voice_hints)
 
 def _build_rule_based_summary(
     llm_client: LLMClient | None, settings: Settings

@@ -387,4 +387,5 @@ def build_audio_processing_pipeline(
             lock_after=(settings or Settings()).asr_language_lock_after,
             unlock_after=(settings or Settings()).asr_language_unlock_after,
         ),
+        voice_tone=(settings or Settings()).voice_tone_enabled,
     )

@@ -42,6 +42,8 @@ export function toTranscriptTurnViewModel(
     sentiment: utterance.sentiment ?? null,
     complaintCategories: utterance.complaint_categories ?? [],
     multiCategory: utterance.multi_category ?? false,
+    voiceTone: utterance.voice_tone ?? null,
+    sentimentVoiceAdjusted: utterance.sentiment_voice_adjusted ?? false,
   }
 }
 

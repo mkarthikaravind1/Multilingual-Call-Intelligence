@@ -238,7 +238,8 @@ def test_audio_that_arrives_on_hold_is_not_transcribed_or_counted_as_poor_audio(
     send()
     send()
     assert len(pipeline.chunks) == 1  # hold music never reaches the transcript
-    assert state.get_json(f"audio_quality:{CALL_ID}") == [True]
+    # One entry per stretch of speech: [recognised, signal-to-noise or None].
+    assert [entry[0] for entry in state.get_json(f"audio_quality:{CALL_ID}")] == [True]
 
     call_service.resume_call(CALL_ID, 40.0)
     send()

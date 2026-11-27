@@ -59,6 +59,7 @@ class PostCallRetranscriptionService:
         workers: int = 4,
         silence_rms: int = 350,
         id_factory: Callable[[], str] = lambda: str(uuid4()),
+        clean: Callable[[bytes, int], bytes] | None = None,
     ) -> None:
         if window_seconds <= 1:
             raise ValueError("window_seconds must be more than 1 second.")
@@ -69,6 +70,9 @@ class PostCallRetranscriptionService:
         self._workers = max(1, workers)
         self._silence_rms = silence_rms
         self._id_factory = id_factory
+        # Cleans each recorded track as the live audio was (the recording
+        # itself is kept as it came in); None: transcribed as recorded.
+        self._clean = clean
 
     def retranscribe(self, conversation: Conversation) -> tuple[Utterance, ...] | None:
         recording = self._recording_store.take(conversation.call_id)
@@ -85,6 +89,8 @@ class PostCallRetranscriptionService:
         roles = track_roles(conversation.direction)
         windows: list[_Window] = []
         for track, pcm in recording.tracks.items():
+            if self._clean is not None:
+                pcm = self._clean(bytes(pcm), recording.sample_rate)
             role = roles.get(track) if track is not None else None
             hint = self._language_hint(conversation.utterances, role)
             for start, end in _speech_windows(

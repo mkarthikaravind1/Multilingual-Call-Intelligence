@@ -27,10 +27,11 @@ from app.ai.speaker.provider import (
     SpeakerRole as AISpeakerRole,
     SpeakerRoleAssignment,
 )
+from app.audio.voice_tone import VoiceBaselines, VoiceFeatures, measure_wav
 from app.domain.conversation import UtteranceNotLatestError
 from app.core.languages import INDIC_LANGUAGES
 from app.domain.utterance import SpeakerRole, Utterance
-from app.observability.metrics import PROVIDER_ERRORS, PROVIDER_REQUEST_DURATION
+from app.observability.metrics import PROVIDER_ERRORS, PROVIDER_REQUEST_DURATION, VOICE_TONES
 from app.services.call_workflow_service import CallAnalysisResult
 from app.services.language_lock import LanguageLock
 from app.services.speaker_alignment import align_timed_text_to_speakers
@@ -73,6 +74,7 @@ class AudioProcessingPipeline:
         workflow_service: UtteranceProcessor,
         id_factory: Callable[[], str] = lambda: str(uuid4()),
         language_lock: LanguageLock | None = None,
+        voice_tone: bool = False,
     ) -> None:
         self._asr_provider = asr_provider
         # Live audio: tells the ASR each speaker's language once it is
@@ -90,6 +92,13 @@ class AudioProcessingPipeline:
         self._open_utterances: dict[str | None, Utterance] = {}
         # Live audio: where the latest utterance this pipeline added starts.
         self._latest_start: float | None = None
+        # Live audio, VOICE_TONE_ENABLED: each speaker's usual voice in the
+        # call, and per track how the open utterance has sounded so far.
+        self._voices = VoiceBaselines() if voice_tone else None
+        self._open_voices: dict[str | None, VoiceFeatures | None] = {}
+        # Mixed audio: where in the chunk the latest line's speaker spoke
+        # (from diarization), so only their voice is measured.
+        self._speaker_spans: list[tuple[float, float]] | None = None
 
     def process_audio(
         self,
@@ -123,14 +132,19 @@ class AudioProcessingPipeline:
         """
         # Taken up front: if this chunk fails, the next one starts afresh.
         open_utterance = self._open_utterances.pop(track, None)
+        open_voice = self._open_voices.pop(track, None)
+        self._speaker_spans = None
         utterance = self._build_live_utterance(
             audio, start_offset, track, speaker_role, transcribed
         )
+        voice = self._measure_voice(audio, utterance, start_offset)
 
         if continues_previous and open_utterance is not None and _can_continue(
             open_utterance, utterance
         ):
             extended = _continue_utterance(open_utterance, utterance)
+            extended_voice = _combined(open_voice, voice)
+            extended = self._with_voice(extended, track, extended_voice)
             try:
                 result = self._workflow_service.process_utterance_update(
                     call_id, extended
@@ -143,17 +157,79 @@ class AudioProcessingPipeline:
                     call_id,
                 )
             else:
+                self._settle_voice(extended, track, extended_voice, ends_utterance)
                 if not ends_utterance:
                     self._open_utterances[track] = extended
                 return result
 
+        utterance = self._with_voice(utterance, track, voice)
         utterance = self._in_call_order(utterance)
         result = self._workflow_service.process_utterance(call_id, utterance)
         self._latest_start = utterance.start_time
+        self._settle_voice(utterance, track, voice, ends_utterance)
         if not ends_utterance:
             self._open_utterances[track] = utterance
         self._name_earlier_speakers(call_id)
         return result
+
+    # --- How the line sounded (VOICE_TONE_ENABLED) ---
+
+    def _measure_voice(
+        self, audio: bytes, utterance: Utterance, start_offset: float
+    ) -> VoiceFeatures | None:
+        """The voice of the line's speaker in this chunk: within the line's
+        times, and on mixed audio only where diarization heard them. Never
+        fails the chunk."""
+        if self._voices is None:
+            return None
+        start = utterance.start_time - start_offset
+        end = utterance.end_time - start_offset
+        spans = [(start, end)] if end > start else None
+        if self._speaker_spans is not None:
+            spans = [
+                (max(s, start), min(e, end)) if spans else (s, e)
+                for s, e in self._speaker_spans
+            ]
+        try:
+            with _measured("voice_tone"):
+                return measure_wav(
+                    audio,
+                    words=len(utterance.transcript.split()),
+                    duration=utterance.duration,
+                    spans=spans,
+                )
+        except Exception:
+            logger.exception("Could not measure the voice of a line")
+            return None
+
+    def _voice_key(self, utterance: Utterance, track: str | None) -> str:
+        # A track is one speaker; on mixed audio, the speaker's role.
+        return f"track:{track}" if track is not None else utterance.speaker_role.value
+
+    def _with_voice(
+        self, utterance: Utterance, track: str | None, voice: VoiceFeatures | None
+    ) -> Utterance:
+        if self._voices is None or voice is None:
+            return utterance
+        tone = self._voices.judge(self._voice_key(utterance, track), voice)
+        VOICE_TONES.inc(tone.cue.value if tone.cue is not None else "none")
+        return replace(utterance, voice_tone=tone)
+
+    def _settle_voice(
+        self,
+        utterance: Utterance,
+        track: str | None,
+        voice: VoiceFeatures | None,
+        ends_utterance: bool,
+    ) -> None:
+        """A finished line joins its speaker's usual voice; an open one
+        keeps its voice so far for the chunk that carries it on."""
+        if self._voices is None:
+            return
+        if not ends_utterance:
+            self._open_voices[track] = voice
+        elif voice is not None:
+            self._voices.add(self._voice_key(utterance, track), voice)
 
     def _name_earlier_speakers(self, call_id: str) -> bool:
         """Once the speakers are told apart, the lines stored before that
@@ -423,6 +499,9 @@ class AudioProcessingPipeline:
             else:
                 segments, roles = diarization_segments, role_map
             speaker_id = self._dominant_speaker(segments, asr_result)
+            self._speaker_spans = [
+                (s.start_time, s.end_time) for s in segments if s.speaker_id == speaker_id
+            ]
             return self._safe_domain_role(speaker_id, roles), speaker_id
         except (AudioPipelineError, DiarizationError):
             logger.warning(
@@ -524,6 +603,14 @@ def _can_continue(open_utterance: Utterance, utterance: Utterance) -> bool:
     if len(roles) > 1:
         return False
     return utterance.end_time - open_utterance.start_time <= _MAX_CONTINUED_UTTERANCE_SECONDS
+
+
+def _combined(
+    earlier: VoiceFeatures | None, later: VoiceFeatures | None
+) -> VoiceFeatures | None:
+    if earlier is None or later is None:
+        return earlier or later
+    return earlier.combined_with(later)
 
 
 def _continue_utterance(open_utterance: Utterance, utterance: Utterance) -> Utterance:

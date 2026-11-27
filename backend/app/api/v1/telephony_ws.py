@@ -21,6 +21,7 @@ from app.api.dependencies import (
     get_workflow_service,
 )
 from app.ai.asr.provider import ASRResult, NoSpeechDetected
+from app.audio.noise_filter import cleaner_for
 from app.ai.asr.sarvam_streaming import (
     SUPPORTED_SAMPLE_RATES,
     SarvamStreamingSession,
@@ -41,6 +42,7 @@ from app.services.live_chunk_processing_service import (
 )
 from app.services.telephony_audio_buffer import (
     MAX_PROCESSING_SAMPLE_RATE,
+    AudioCleaner,
     BufferedAudioChunk,
     Downsampler,
     TelephonyAudioBuffer,
@@ -249,6 +251,10 @@ class _StreamSession:
         # stream (see _streaming_failed).
         self._streaming_asr = getattr(websocket.app.state.services, "streaming_asr", None)
         self._streams: dict[str | None, _StreamedTrack] = {}
+        # Per track: what cleans its audio before transcription and measures
+        # its noise (see cleaner_for); none when both are off. The recording
+        # keeps the audio as it came in.
+        self._cleaners: dict[str | None, AudioCleaner] = {}
         # The two sides of the call arrive as separate tracks.
         self._split = False
         # Chunks are processed in order on a worker, off the receive loop: one
@@ -379,15 +385,20 @@ class _StreamSession:
         )
         self._split = split
         self._buffers = {}
+        self._cleaners = {}
+        settings = get_settings()
         for track in TRACKS if split else (None,):
+            cleaner = cleaner_for(self._downsampler.rate, settings)
+            if cleaner is not None:
+                self._cleaners[track] = cleaner
             if not self._start_streaming(track):
-                self._buffers[track] = self._new_buffer()
+                self._buffers[track] = self._new_buffer(track)
         if split:
             logger.info(
                 "Call %r streams the customer and the ICR as separate tracks", self._call_id
             )
 
-    def _new_buffer(self, start_time: float = 0.0) -> TelephonyAudioBuffer:
+    def _new_buffer(self, track: str | None, start_time: float = 0.0) -> TelephonyAudioBuffer:
         settings = get_settings()
         return TelephonyAudioBuffer(
             sample_rate=self._downsampler.rate,
@@ -396,6 +407,7 @@ class _StreamSession:
             min_speech_seconds=settings.plivo_stream_min_speech_seconds,
             silence_rms=settings.plivo_stream_silence_rms,
             start_time=start_time,
+            cleaner=self._cleaners.get(track),
         )
 
     def _start_streaming(self, track: str | None) -> bool:
@@ -423,6 +435,7 @@ class _StreamSession:
         way a chunk does, with its text already known."""
         if not segment.audio:
             return
+        cleaner = self._cleaners.get(track)
         self._worker.submit(
             BufferedAudioChunk(
                 audio=encode_wav(segment.audio, self._downsampler.rate),
@@ -442,6 +455,7 @@ class _StreamSession:
                     if segment.language is not None
                     else None
                 ),
+                snr_db=cleaner.take_snr() if cleaner is not None else None,
             ),
             False,
             track,
@@ -460,14 +474,22 @@ class _StreamSession:
             self._call_id,
             f" ({track} track)" if track else "",
         )
-        buffer = self._new_buffer(start_time=stream.session.heard_until)
-        buffer.accept(None, stream.session.unheard_audio())
+        buffer = self._new_buffer(track, start_time=stream.session.heard_until)
+        # Cleaned already, on its way to the session.
+        buffer.accept(None, stream.session.unheard_audio(), clean=False)
         self._buffers[track] = buffer
 
     async def _finish_streams(self) -> None:
         """The stream is over: have the streaming recogniser answer for
         what was still being said. A session that fails here leaves its
         audio in a buffer, for the flush that follows."""
+        for track, stream in self._streams.items():
+            # The audio the cleaner still holds back (its delay) goes too.
+            cleaner = self._cleaners.get(track)
+            if cleaner is not None:
+                tail = cleaner.drain()
+                if tail:
+                    stream.session.feed(tail)
         streams = list(self._streams.values())
         if streams:
             await asyncio.gather(
@@ -485,7 +507,8 @@ class _StreamSession:
                 return
             if self._recording is not None and audio:
                 self._recording.append(track, audio)
-            stream.session.feed(audio)
+            cleaner = self._cleaners.get(track)
+            stream.session.feed(cleaner.process(audio) if cleaner is not None and audio else audio)
             return
         buffer = self._buffers.get(track)
         if buffer is None:
@@ -676,6 +699,9 @@ def _flush_all(
     is_final: bool,
 ) -> None:
     for track, buffer in buffers.items():
+        if force:
+            # The stream ends here: the cleaner's held-back audio goes too.
+            buffer.drain_cleaner()
         _flush(buffer, worker, track, force=force, min_duration=min_duration, is_final=is_final)
 
 
@@ -716,7 +742,7 @@ def _note_audio(
     """Tell the alerts how the audio is doing. Only stretches someone
     spoke in count: silence that transcribes to nothing is not poor audio."""
     if alert_service is not None and chunk.has_speech:
-        alert_service.note_audio(call_id, recognised)
+        alert_service.note_audio(call_id, recognised, chunk.snr_db)
 
 
 async def _process_chunk(

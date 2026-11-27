@@ -151,9 +151,12 @@ def transcribe_live(
     sample_rate: int,
     lock: LanguageLock | None,
     min_speech_seconds: float | None = None,
+    cleaner=None,
 ) -> tuple[str, str | None]:
     """As a live call is: cut into chunks at pauses, each transcribed alone.
-    Returns the transcript and the language the lock settled on."""
+    Returns the transcript and the language the lock settled on. cleaner:
+    what cleans the audio first (see TrackNoiseFilter), as a live call's
+    AUDIO_NOISE_FILTER_ENABLED does."""
     settings = get_settings()
     buffer = TelephonyAudioBuffer(
         sample_rate=sample_rate,
@@ -165,6 +168,7 @@ def transcribe_live(
             else min_speech_seconds
         ),
         silence_rms=settings.plivo_stream_silence_rms,
+        cleaner=cleaner,
     )
     frame = int(sample_rate * _FRAME_SECONDS) * 2
     texts: list[str] = []

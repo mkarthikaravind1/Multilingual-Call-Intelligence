@@ -1,6 +1,8 @@
 """A conversation as LLM prompts show it."""
 
 from app.domain.conversation import Conversation
+from app.domain.utterance import SpeakerRole, Utterance
+from app.domain.voice_tone import VoiceCue
 
 # The most transcript one prompt carries, in characters (about 6,000-8,000
 # tokens of English; Indian scripts take more tokens per character). Every
@@ -13,16 +15,36 @@ MAX_PROMPT_TRANSCRIPT_CHARS = 24_000
 _OPENING_SHARE = 0.25
 
 
-def numbered_transcript(conversation: Conversation) -> str:
+# The customer's lines that sounded raised or agitated carry a tag saying
+# so, when voice hints are asked for (a calm voice says nothing new).
+_VOICE_TAGGED_ROLES = frozenset({SpeakerRole.CUSTOMER, SpeakerRole.UNKNOWN})
+_VOICE_TAGGED_CUES = frozenset({VoiceCue.RAISED, VoiceCue.AGITATED})
+
+
+def numbered_transcript(conversation: Conversation, *, voice_hints: bool = False) -> str:
     """Every line with its number (1 is the call's first line), so an
     answer can name lines without repeating them. A long call keeps its
-    numbers when its middle is left out (see fit_lines)."""
+    numbers when its middle is left out (see fit_lines). voice_hints: the
+    customer's raised or agitated lines end in "[voice: raised]" (or
+    agitated)."""
     return fit_lines(
         [
             f"[{number}] {u.speaker_role.value}: {u.transcript.strip()}"
+            f"{voice_tag(u) if voice_hints else ''}"
             for number, u in enumerate(conversation.utterances, start=1)
         ]
     )
+
+
+def voice_tag(utterance: Utterance) -> str:
+    tone = utterance.voice_tone
+    if (
+        tone is None
+        or tone.cue not in _VOICE_TAGGED_CUES
+        or utterance.speaker_role not in _VOICE_TAGGED_ROLES
+    ):
+        return ""
+    return f" [voice: {tone.cue.value}]"
 
 
 def fit_lines(lines: list[str], max_chars: int = MAX_PROMPT_TRANSCRIPT_CHARS) -> str:
