@@ -174,6 +174,10 @@ class Settings(BaseSettings):
     speaker_match_threshold: float = 0.45
     speaker_max_per_call: int = 2
     pyannote_model: str = "pyannote/speaker-diarization-community-1"
+    # A commit of the model's Hugging Face repository to load instead of its
+    # latest, so a changed upstream model is not picked up unreviewed. Empty:
+    # the latest.
+    pyannote_model_revision: str = ""
     huggingface_token: str = ""
     # CPU threads for diarization (torch). Torch defaults to every core, which
     # oversubscribes the CPU and can make pyannote 20x+ slower; 0 keeps that default.

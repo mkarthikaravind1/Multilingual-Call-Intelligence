@@ -36,7 +36,19 @@ def test_pyannote_builds_provider_with_model_and_token(monkeypatch) -> None:
     )
     provider = create_diarization_provider((), settings)
     assert isinstance(provider, Recorder)
-    assert Recorder.captured == {"model": "custom/model", "token": "tok", "cpu_threads": 6}
+    assert Recorder.captured == {
+        "model": "custom/model",
+        "token": "tok",
+        "cpu_threads": 6,
+        "revision": None,
+    }
+
+
+def test_pyannote_revision_is_passed_when_set(monkeypatch) -> None:
+    monkeypatch.setattr(pyannote_provider, "PyannoteDiarizationProvider", Recorder)
+    settings = Settings(diarization_provider="pyannote", pyannote_model_revision="abc123")
+    create_diarization_provider((), settings)
+    assert Recorder.captured["revision"] == "abc123"
 
 
 def test_pyannote_empty_token_becomes_none(monkeypatch) -> None:

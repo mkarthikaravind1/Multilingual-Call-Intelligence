@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import wave
+from functools import partial
 import warnings
 from collections.abc import Callable
 from dataclasses import replace
@@ -27,40 +28,48 @@ class PyannoteDiarizationError(DiarizationError):
     pass
 
 
-_pipelines: dict[tuple[str, str | None], Any] = {}
+_pipelines: dict[tuple[str, str | None, str | None], Any] = {}
 # Held for the whole load, so a call arriving during the startup warm-up waits
 # for that load instead of starting a second one alongside it.
 _pipelines_lock = threading.Lock()
 
 
-def _load_pipeline(model: str, token: str | None) -> Any:
-    key = (model, token)
+def _load_pipeline(model: str, token: str | None, revision: str | None = None) -> Any:
+    key = (model, token, revision)
     with _pipelines_lock:
         if key not in _pipelines:
             logger.info("Loading diarization model %s", model)
             started = time.monotonic()
-            _pipelines[key] = _load_pipeline_uncached(model, token)
+            _pipelines[key] = _load_pipeline_uncached(model, token, revision)
             logger.info(
                 "Diarization model ready (%.1fs)", time.monotonic() - started
             )
         return _pipelines[key]
 
 
-def _load_pipeline_uncached(model: str, token: str | None) -> Any:
+def _load_pipeline_uncached(model: str, token: str | None, revision: str | None) -> Any:
     from huggingface_hub import snapshot_download
     from huggingface_hub.errors import LocalEntryNotFoundError
     from pyannote.audio import Pipeline
 
     # Load from the local cache when the model is already downloaded, which
     # skips a round of Hugging Face network checks for every model file.
+    # revision: a fixed commit of the model repository (PYANNOTE_MODEL_REVISION),
+    # so a later change to the published model is not picked up unreviewed;
+    # None takes the repository's latest.
     checkpoint: str = model
     if not Path(model).exists():
         try:
-            checkpoint = snapshot_download(model, token=token, local_files_only=True)
+            checkpoint = snapshot_download(
+                model, revision=revision, token=token, local_files_only=True
+            )
         except LocalEntryNotFoundError:
             logger.info("Diarization model is not cached; downloading %s", model)
 
-    pipeline = Pipeline.from_pretrained(checkpoint, token=token)
+    # A local folder (the cached snapshot) is already that revision.
+    pipeline = Pipeline.from_pretrained(
+        checkpoint, revision=revision if checkpoint == model else None, token=token
+    )
     if pipeline is None:
         raise RuntimeError("Pipeline.from_pretrained returned None.")
     return pipeline
@@ -83,13 +92,14 @@ class PyannoteDiarizationProvider(DiarizationProvider):
         pipeline_loader: Callable[[str, str | None], Any] | None = None,
         cpu_threads: int = 0,
         set_cpu_threads: Callable[[int], None] | None = None,
+        revision: str | None = None,
     ) -> None:
         if not model.strip():
             raise ValueError("model must not be empty.")
         self._model = model
         self._token = token
         self._pipeline = pipeline
-        self._pipeline_loader = pipeline_loader or _load_pipeline
+        self._pipeline_loader = pipeline_loader or partial(_load_pipeline, revision=revision)
         self._cpu_threads = cpu_threads
         self._set_cpu_threads = set_cpu_threads or _set_torch_threads
 

@@ -168,3 +168,86 @@ def test_cpu_threads_are_left_alone_when_not_configured():
     provider.warm_up()
 
     assert calls == []
+
+
+# SEC-21 (audit 2026-11-25): the model could only be loaded at the
+# repository's latest revision; PYANNOTE_MODEL_REVISION pins a commit.
+
+
+def test_revision_reaches_the_default_loader(monkeypatch):
+    from app.ai.speaker import pyannote_provider
+
+    seen: list[tuple] = []
+
+    def fake_load(model, token, revision=None):
+        seen.append((model, token, revision))
+        return FakePipeline([])
+
+    monkeypatch.setattr(pyannote_provider, "_load_pipeline", fake_load)
+    PyannoteDiarizationProvider(MODEL, "tok", revision="abc123").warm_up()
+    PyannoteDiarizationProvider(MODEL, "tok").warm_up()
+
+    assert seen == [(MODEL, "tok", "abc123"), (MODEL, "tok", None)]
+
+
+def _fake_hub(monkeypatch, cached: bool):
+    import sys
+    import types
+
+    calls: dict[str, dict] = {}
+
+    class NotCached(Exception):
+        pass
+
+    def snapshot_download(model, **kwargs):
+        calls["snapshot"] = kwargs
+        if not cached:
+            raise NotCached()
+        return "/cache/snapshot"
+
+    class Pipeline:
+        @staticmethod
+        def from_pretrained(checkpoint, **kwargs):
+            calls["pretrained"] = {"checkpoint": checkpoint, **kwargs}
+            return FakePipeline([])
+
+    hub = types.ModuleType("huggingface_hub")
+    hub.snapshot_download = snapshot_download
+    errors = types.ModuleType("huggingface_hub.errors")
+    errors.LocalEntryNotFoundError = NotCached
+    audio = types.ModuleType("pyannote.audio")
+    audio.Pipeline = Pipeline
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.errors", errors)
+    monkeypatch.setitem(sys.modules, "pyannote.audio", audio)
+    return calls
+
+
+def test_revision_is_used_for_the_cache_and_the_download(monkeypatch):
+    from app.ai.speaker.pyannote_provider import _load_pipeline_uncached
+
+    calls = _fake_hub(monkeypatch, cached=False)
+    _load_pipeline_uncached("org/model", "tok", "abc123")
+
+    assert calls["snapshot"]["revision"] == "abc123"
+    assert calls["pretrained"] == {"checkpoint": "org/model", "revision": "abc123", "token": "tok"}
+
+
+def test_cached_snapshot_of_the_revision_is_loaded_from_disk(monkeypatch):
+    from app.ai.speaker.pyannote_provider import _load_pipeline_uncached
+
+    calls = _fake_hub(monkeypatch, cached=True)
+    _load_pipeline_uncached("org/model", "tok", "abc123")
+
+    assert calls["snapshot"]["revision"] == "abc123"
+    assert calls["pretrained"]["checkpoint"] == "/cache/snapshot"
+    assert calls["pretrained"]["revision"] is None
+
+
+def test_setting_reaches_the_provider(monkeypatch):
+    from app.composition import providers
+    from app.core.config import Settings
+
+    settings = Settings(_env_file=None, pyannote_model_revision="abc123")
+    provider = providers._build_pyannote_diarization([], settings)
+    assert provider._pipeline_loader.keywords == {"revision": "abc123"}

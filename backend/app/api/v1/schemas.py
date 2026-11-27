@@ -39,7 +39,9 @@ _SERVER_CALL_ID = re.compile(r"^CALL-\d+$")
 # Control characters (tab and line breaks are fine) and the characters that
 # reverse the direction text is shown in. Zero-width joiners stay allowed:
 # Malayalam and Kannada are written with them.
-_UNSAFE_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f‪-‮⁦-⁩]")
+# Written as escapes: the direction characters themselves in source code
+# would hide what the line says (Bandit B613, "trojan source").
+_UNSAFE_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
 
 
 def _not_far_ahead(value: float | None) -> float | None:

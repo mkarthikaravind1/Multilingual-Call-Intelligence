@@ -255,6 +255,7 @@ def _build_pyannote_diarization(
         model=settings.pyannote_model,
         token=settings.huggingface_token or None,
         cpu_threads=settings.diarization_cpu_threads,
+        revision=settings.pyannote_model_revision or None,
     )
 
 
