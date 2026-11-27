@@ -66,10 +66,32 @@ class LiveStateStore(ABC):
 
 
 class InMemoryLiveStateStore(LiveStateStore):
+    # Expired entries are cleared out at most this often, on a write. Reading
+    # a key also drops it once expired, but keys never read again (a failed
+    # sign-in for a made-up email, a used live-view ticket) would otherwise
+    # stay for as long as the process runs.
+    SWEEP_SECONDS = 60.0
+
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self._values: dict[str, tuple[str, float | None]] = {}
         self._lock = threading.Lock()
+        self._next_sweep = clock() + self.SWEEP_SECONDS
+
+    def _sweep(self) -> None:
+        """Drop every expired entry, at most once per SWEEP_SECONDS. Called
+        with the lock held."""
+        now = self._clock()
+        if now < self._next_sweep:
+            return
+        self._next_sweep = now + self.SWEEP_SECONDS
+        expired = [
+            key
+            for key, (_, expires) in self._values.items()
+            if expires is not None and expires <= now
+        ]
+        for key in expired:
+            del self._values[key]
 
     def get_json(self, key: str) -> Any | None:
         with self._lock:
@@ -79,6 +101,7 @@ class InMemoryLiveStateStore(LiveStateStore):
     def set_json(self, key: str, value: Any, ttl_seconds: float | None = None) -> None:
         expires = None if not ttl_seconds else self._clock() + ttl_seconds
         with self._lock:
+            self._sweep()
             self._values[key] = (json.dumps(value), expires)
 
     def delete(self, key: str) -> None:
@@ -87,6 +110,7 @@ class InMemoryLiveStateStore(LiveStateStore):
 
     def increment(self, key: str, ttl_seconds: float) -> int:
         with self._lock:
+            self._sweep()
             raw = self._live(key)
             if raw is None:
                 count, expires = 1, self._clock() + ttl_seconds
@@ -107,6 +131,7 @@ class InMemoryLiveStateStore(LiveStateStore):
     def acquire_lock(self, name: str, ttl_seconds: float) -> str | None:
         token = f"{id(self)}-{time.time_ns()}"
         with self._lock:
+            self._sweep()
             if self._live(_lock_key(name)) is not None:
                 return None
             self._values[_lock_key(name)] = (token, self._clock() + ttl_seconds)

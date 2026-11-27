@@ -78,6 +78,16 @@ class CallOnHoldError(ValueError):
         super().__init__("The call is on hold. Resume it to carry on.")
 
 
+class StaleConversationError(Exception):
+    """Raised when a call is saved from a copy read before someone else
+    (another API instance) saved it: saving would undo their change. The
+    change is to be made again on a fresh copy (see ConversationService)."""
+
+    def __init__(self, call_id: str) -> None:
+        self.call_id = call_id
+        super().__init__(f"Call {call_id!r} was changed elsewhere meanwhile")
+
+
 class ConversationAlreadyExistsError(Exception):
     """Raised when a call is started with a call_id that is already in use.
     An existing call is never reset or replaced."""
@@ -120,6 +130,11 @@ class Conversation:
     executive_user_id: str | None = None
     # Each time the call was put on hold, oldest first (see hold()).
     holds: tuple[HoldPeriod, ...] = ()
+    # How many times the stored call has been saved, as it was when this copy
+    # was read. A save from a copy older than the stored call is refused
+    # (StaleConversationError) instead of overwriting what another API
+    # instance saved meanwhile. Persistence bookkeeping, not part of the call.
+    version: int = field(default=0, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if not self.call_id.strip():

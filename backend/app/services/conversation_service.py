@@ -1,14 +1,25 @@
 import threading
+import weakref
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypeVar
 
 from app.domain.conversation import (
     CallDirection,
     CallOnHoldError,
     Conversation,
     ConversationStatus,
+    StaleConversationError,
 )
 from app.domain.utterance import Utterance
 from app.services.conversation_repository import ConversationRepository
+
+T = TypeVar("T")
+
+# How many times a change is made again on a fresh copy when another API
+# instance saved the call in between (see _change).
+SAVE_ATTEMPTS = 5
+
 
 class ConversationNotFoundError(Exception):
     def __init__(self, call_id: str) -> None:
@@ -26,19 +37,45 @@ class ConversationService:
     def __init__(self, repository: ConversationRepository) -> None:
         self._repository = repository
         self._locks_guard = threading.Lock()
-        self._locks: dict[str, threading.Lock] = {}
+        # Weak: a call's lock goes once nobody holds or waits for it, so
+        # the map does not grow with every call ever handled.
+        self._locks: weakref.WeakValueDictionary[str, threading.Lock] = (
+            weakref.WeakValueDictionary()
+        )
 
     def _lock_for(self, call_id: str) -> threading.Lock:
         # Guards the read -> mutate -> save sequence in add_utterance() and
         # complete_conversation() so two near-simultaneous writes for the
         # same call (e.g. streamed audio and the status webhook landing
-        # close together) can't silently overwrite one another.
+        # close together) can't silently overwrite one another. Across API
+        # instances the stored version does the same (see _change).
         with self._locks_guard:
             lock = self._locks.get(call_id)
             if lock is None:
                 lock = threading.Lock()
                 self._locks[call_id] = lock
             return lock
+
+    def _change(self, call_id: str, change: Callable[[Conversation], tuple[bool, T]]) -> T:
+        """Read the call, apply change (which says whether to save, and what
+        to return) and save it. When another API instance saved the call in
+        between, the save is refused rather than undoing theirs, and the
+        change is made again on a fresh copy - so its own checks (lines in
+        order, call still open) see what the other instance did."""
+        with self._lock_for(call_id):
+            for attempt in range(SAVE_ATTEMPTS):
+                conversation = self.get_conversation(call_id)
+                save, result = change(conversation)
+                if not save:
+                    return result
+                try:
+                    self._repository.save(conversation)
+                except StaleConversationError:
+                    if attempt == SAVE_ATTEMPTS - 1:
+                        raise
+                    continue
+                return result
+        raise AssertionError("unreachable")
 
     def create_conversation(
         self,
@@ -65,11 +102,12 @@ class ConversationService:
     ) -> Conversation:
         """Record who took the call (see Conversation.assign). Allowed on a
         completed call: the provider can report who answered late."""
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
+
+        def change(conversation: Conversation):
             conversation.assign(executive_user_id, location_id)
-            self._repository.save(conversation)
-            return conversation
+            return True, conversation
+
+        return self._change(call_id, change)
 
     def get_conversation(self, call_id: str) -> Conversation:
         conversation = self._repository.get(call_id)
@@ -97,29 +135,30 @@ class ConversationService:
         transcribed from the call's audio; refused while the call is on
         hold (CallOnHoldError). Speech already being transcribed when a
         hold began is still stored."""
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
+
+        def change(conversation: Conversation):
             if by_hand and conversation.on_hold:
                 raise CallOnHoldError(call_id)
             conversation.add_utterance(utterance)
-            self._repository.save(conversation)
-            return conversation
+            return True, conversation
+
+        return self._change(call_id, change)
 
     def update_latest_utterance(self, call_id: str, utterance: Utterance) -> Conversation:
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
+        def change(conversation: Conversation):
             conversation.replace_latest_utterance(utterance)
-            self._repository.save(conversation)
-            return conversation
+            return True, conversation
+
+        return self._change(call_id, change)
 
     def replace_transcript(
         self, call_id: str, utterances: tuple[Utterance, ...]
     ) -> Conversation:
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
+        def change(conversation: Conversation):
             conversation.replace_transcript(utterances)
-            self._repository.save(conversation)
-            return conversation
+            return True, conversation
+
+        return self._change(call_id, change)
 
     def rate_utterances(self, call_id: str, ratings) -> Conversation:
         """Store the tone of the lines an analysis rated (see
@@ -130,46 +169,46 @@ class ConversationService:
         """Store what an analysis found on the call's lines, in one save
         (see Conversation.annotate_utterances); nothing is saved when no
         line changed."""
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
-            if conversation.annotate_utterances(ratings, categories):
-                self._repository.save(conversation)
-            return conversation
+
+        def change(conversation: Conversation):
+            return bool(conversation.annotate_utterances(ratings, categories)), conversation
+
+        return self._change(call_id, change)
 
     def name_speakers(self, call_id: str, roles_by_words) -> int:
         """Give a speaker to the call's lines stored without one (see
         Conversation.name_speakers). Returns how many lines changed."""
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
+
+        def change(conversation: Conversation):
             changed = conversation.name_speakers(roles_by_words)
-            if changed:
-                self._repository.save(conversation)
-            return changed
+            return bool(changed), changed
+
+        return self._change(call_id, change)
 
     def hold(self, call_id: str, at: float) -> Conversation:
         """Put the call on hold (see Conversation.hold); a call already on
         hold stays as it is."""
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
-            if conversation.hold(at):
-                self._repository.save(conversation)
-            return conversation
+
+        def change(conversation: Conversation):
+            return bool(conversation.hold(at)), conversation
+
+        return self._change(call_id, change)
 
     def resume(self, call_id: str, at: float) -> Conversation:
         """Take the call off hold; a call not on hold stays as it is."""
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
-            if conversation.resume(at):
-                self._repository.save(conversation)
-            return conversation
+
+        def change(conversation: Conversation):
+            return bool(conversation.resume(at)), conversation
+
+        return self._change(call_id, change)
 
     def complete_conversation(self, call_id: str, end_time: float) -> ConversationCompletion:
         # ACTIVE -> COMPLETED happens once; repeats return the call unchanged,
         # keeping the original end_time.
-        with self._lock_for(call_id):
-            conversation = self.get_conversation(call_id)
+        def change(conversation: Conversation):
             if conversation.status == ConversationStatus.COMPLETED:
-                return ConversationCompletion(conversation, completed_now=False)
+                return False, ConversationCompletion(conversation, completed_now=False)
             conversation.complete(end_time)
-            self._repository.save(conversation)
-            return ConversationCompletion(conversation, completed_now=True)
+            return True, ConversationCompletion(conversation, completed_now=True)
+
+        return self._change(call_id, change)

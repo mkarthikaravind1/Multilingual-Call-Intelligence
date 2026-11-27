@@ -71,8 +71,9 @@ def test_saving_a_call_again_writes_only_the_new_utterance(session_factory, stat
     conversation.add_utterance(_utterance(50))
     repo.save(conversation)
 
-    # One new row; the fifty stored ones and the call itself are untouched.
-    assert statements == ["INSERT utterances"]
+    # One new row; the fifty stored ones are untouched. The call's row only
+    # moves to its next version (refused if another instance saved first).
+    assert statements == ["UPDATE conversations", "INSERT utterances"]
     assert repo.get("call-1").utterance_count == 51
 
 
@@ -87,7 +88,7 @@ def test_a_growing_last_utterance_is_updated_in_place(session_factory, statement
     conversation.replace_latest_utterance(_utterance(1, "The brakes make a noise"))
     repo.save(conversation)
 
-    assert statements == ["UPDATE utterances"]
+    assert statements == ["UPDATE conversations", "UPDATE utterances"]
     assert [u.transcript for u in repo.get("call-1").utterances] == [
         "line 0",
         "The brakes make a noise",
@@ -121,7 +122,8 @@ def test_completing_a_call_updates_its_row(session_factory, statements):  # noqa
     conversation.complete(end_time=30.0)
     repo.save(conversation)
 
-    assert statements == ["UPDATE conversations"]
+    # The version claimed, then the call's fields written.
+    assert statements == ["UPDATE conversations", "UPDATE conversations"]
     loaded = repo.get("call-1")
     assert (loaded.status.value, loaded.end_time, loaded.utterance_count) == ("completed", 30.0, 1)
 

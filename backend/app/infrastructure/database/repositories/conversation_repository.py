@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
@@ -11,6 +11,7 @@ from app.domain.conversation import (
     ConversationAlreadyExistsError,
     ConversationStatus,
     HoldPeriod,
+    StaleConversationError,
     UtteranceIdInUseError,
 )
 from app.domain.utterance import SpeakerRole, Utterance
@@ -49,6 +50,7 @@ def _conversation_to_domain(model: ConversationModel) -> Conversation:
     for utterance_model in model.utterances:
         conversation.add_utterance(_utterance_to_domain(utterance_model))
     conversation.status = ConversationStatus(model.status)
+    conversation.version = model.version or 0
     return conversation
 
 
@@ -116,7 +118,9 @@ class PostgresConversationRepository(ConversationRepository):
 
     def save(self, conversation: Conversation) -> None:
         try:
-            self._save(conversation)
+            if self._save(conversation):
+                # This copy now matches the stored call.
+                conversation.version += 1
         except IntegrityError as exc:
             # Line ids are unique across all calls: a new line carries the
             # id of a line of another call.
@@ -136,12 +140,26 @@ class PostgresConversationRepository(ConversationRepository):
                 ).all()
             )
 
-    def _save(self, conversation: Conversation) -> None:
+    def _save(self, conversation: Conversation) -> bool:
+        """True when an existing call was updated, False when it was new."""
         with self._session_factory() as session, session.begin():
+            # Claim the next version first, in one statement: it succeeds
+            # only if nobody saved the call since this copy was read, and
+            # it locks the row until this save commits, so a second save
+            # racing this one waits and then finds the version moved on.
+            claimed = session.execute(
+                update(ConversationModel)
+                .where(ConversationModel.call_id == conversation.call_id)
+                .where(ConversationModel.version == conversation.version)
+                .values(version=conversation.version + 1)
+                .execution_options(synchronize_session=False)
+            ).rowcount
             existing = session.get(ConversationModel, conversation.call_id)
             if existing is None:
                 session.add(_conversation_to_model(conversation))
-                return
+                return False
+            if claimed != 1:
+                raise StaleConversationError(conversation.call_id)
 
             # Updated in place. A live call is saved on every utterance:
             # only what changed is written (deleting and re-inserting the
@@ -157,6 +175,7 @@ class PostgresConversationRepository(ConversationRepository):
                 else _utterance_to_model(conversation.call_id, utterance)
                 for utterance in conversation.utterances
             ]
+            return True
 
     def get(self, call_id: str) -> Conversation | None:
         with self._session_factory() as session:

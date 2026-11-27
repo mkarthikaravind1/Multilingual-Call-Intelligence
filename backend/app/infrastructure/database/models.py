@@ -46,6 +46,9 @@ class ConversationModel(Base):
     # Each time the call was on hold: [{"started_at": ..., "ended_at": ...}],
     # ended_at null while the hold is on. NULL: never.
     holds: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    # Raised by one on every save; a save from an older copy is refused
+    # (see Conversation.version).
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     utterances: Mapped[list["UtteranceModel"]] = relationship(
         back_populates="conversation",
