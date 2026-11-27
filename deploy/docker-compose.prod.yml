@@ -18,8 +18,13 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-calls}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-multilingual_call_intelligence}
+      # The role the API connects as: rows only, no table changes, not a
+      # superuser (see postgres/create-app-role.sh).
+      APP_DB_USER: ${APP_DB_USER:-calls_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./postgres/create-app-role.sh:/docker-entrypoint-initdb.d/05-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -47,7 +52,10 @@ services:
     env_file: .env.production
     environment:
       APP_ENV: production
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-calls}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-multilingual_call_intelligence}
+      # The API works as the app role; only the migrations at start-up run
+      # as the owner, which may change tables.
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-calls_app}:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-multilingual_call_intelligence}
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-calls}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-multilingual_call_intelligence}
       REDIS_URL: redis://redis:6379/0
       LIVE_STATE_STORE_PROVIDER: redis
       CALL_MAPPING_STORE_PROVIDER: redis

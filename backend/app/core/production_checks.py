@@ -189,6 +189,17 @@ def configuration_problems(settings: Settings) -> list[str]:
             + ", ".join(plain_http)
         )
 
+    metrics_token = settings.metrics_token.strip()
+    if (
+        not metrics_token
+        or metrics_token.startswith(PLACEHOLDER_PREFIX)
+        or len(metrics_token) < MIN_SECRET_LENGTH
+    ):
+        problems.append(
+            f"METRICS_TOKEN must be a random value of at least {MIN_SECRET_LENGTH} characters: "
+            "without it /metrics is open to anyone who can reach the API."
+        )
+
     problems.extend(_telephony_problems(settings))
 
     if settings.crm_provider.strip().lower() == "json_file":

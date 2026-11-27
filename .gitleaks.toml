@@ -1,0 +1,17 @@
+# Secret scanning (gitleaks; run in CI). Every default rule applies; only
+# these known false positives are let through.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up keys and passwords in tests, and the audit's own scan output"
+paths = [
+  '''^backend/tests/''',
+  '''^telephony-bridge/tests/''',
+  '''^audit-report/evidence/''',
+]
+
+[[allowlists]]
+description = "An empty setting in the example env files, read together with the next line"
+regexTarget = "match"
+regexes = ['''^[A-Z_]+=\s*\n[A-Z_]+=''']

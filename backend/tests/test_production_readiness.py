@@ -588,7 +588,27 @@ def test_metrics_render_in_prometheus_format():
 
 
 def _settings(**values) -> Settings:
+    # A metrics token is required in production; the tests below that are
+    # about something else have one (see the test that leaves it out).
+    values.setdefault("metrics_token", "m" * 40)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("token", ["", "short-token", "replace-with-a-random-metrics-token"])
+def test_production_needs_a_metrics_token(token):
+    settings = _settings(
+        app_env="production",
+        auth_secret_key="x" * 40,
+        database_url="postgresql+psycopg://u:p@db/app",
+        cors_allowed_origins="https://calls.example.com",
+        metrics_token=token,
+    )
+
+    problems = configuration_problems(settings)
+
+    assert any("METRICS_TOKEN" in problem for problem in problems)
+    with pytest.raises(UnsafeConfigurationError):
+        check_configuration(settings, logging.getLogger("test"))
 
 
 def test_unsafe_production_configuration_is_refused():

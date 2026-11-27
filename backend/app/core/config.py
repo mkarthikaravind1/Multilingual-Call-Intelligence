@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     asr_provider: str = "not_configured"
     llm_provider: str = "not_configured"
     database_url: str = "not_configured"
+    # The database owner, for migrations only (alembic); empty: DATABASE_URL.
+    # The API itself connects as a role that cannot change tables (see
+    # deploy/postgres/create-app-role.sh).
+    migration_database_url: str = ""
     redis_url: str = "not_configured"
 
     groq_api_key: str = "not_configured"

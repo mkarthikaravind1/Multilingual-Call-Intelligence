@@ -13,8 +13,14 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Single source of truth for the DB URL: the app's own Settings/.env,
-# not a separate value duplicated in alembic.ini.
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# not a separate value duplicated in alembic.ini. Migrations change tables,
+# which the API's own role may not: MIGRATION_DATABASE_URL (the owner) when
+# it is set, otherwise DATABASE_URL.
+_settings = get_settings()
+config.set_main_option(
+    "sqlalchemy.url",
+    (_settings.migration_database_url.strip() or _settings.database_url).replace("%", "%%"),
+)
 
 target_metadata = Base.metadata
 

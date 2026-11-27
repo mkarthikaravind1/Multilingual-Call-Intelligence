@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 
 from sqlalchemy import text
@@ -121,6 +122,9 @@ from app.infrastructure.database.repositories.location_repository import (
     PostgresLocationRepository,
 )
 
+logger = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class PostgresRepositories:
     """Every repository implementation backed by PostgreSQL, sharing one
@@ -213,5 +217,30 @@ def build_production_repositories(settings: Settings | None = None) -> PostgresR
     DATABASE_URL is missing — production never falls back to in-memory."""
     settings = settings or get_settings()
     engine = build_engine(settings)
+    _warn_if_superuser(engine)
     session_factory = build_session_factory(engine)
     return build_postgres_repositories(session_factory)
+
+
+def _warn_if_superuser(engine) -> None:
+    """A warning when the API connects as a database superuser: any bug that
+    let someone run SQL would then control the whole database server. The
+    API should use a role that only reads and writes rows (see
+    deploy/postgres/create-app-role.sh). Only a warning: refusing to start
+    would stop deployments that have not made that role yet."""
+    if engine.dialect.name != "postgresql":
+        return
+    try:
+        with engine.connect() as connection:
+            superuser = connection.execute(
+                text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
+            ).scalar()
+    except Exception:
+        logger.warning("Could not check the database role the API connects as", exc_info=True)
+        return
+    if superuser:
+        logger.warning(
+            "The API connects to the database as a superuser. Use a role that can only "
+            "read and write rows (deploy/postgres/create-app-role.sh) and keep the owner "
+            "for migrations (MIGRATION_DATABASE_URL)."
+        )

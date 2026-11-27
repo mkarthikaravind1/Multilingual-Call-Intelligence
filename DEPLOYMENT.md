@@ -54,6 +54,23 @@ with a default password); never use it in production.
 
 - **Migrations** run automatically when the backend container starts
   (`alembic upgrade head`). Set `RUN_MIGRATIONS=false` to run them yourself.
+- **Database roles**: the API connects as `APP_DB_USER` (default
+  `calls_app`), which can read and write rows but cannot create, change or
+  drop tables and is not a superuser; so a bug that let someone run SQL
+  could not take over the database server. Migrations run as the owner
+  (`POSTGRES_USER`, through `MIGRATION_DATABASE_URL`, which the compose file
+  sets). A new database gets the role by itself
+  (`deploy/postgres/create-app-role.sh`). On a database created before
+  this, set `APP_DB_PASSWORD` and run once:
+
+  ```bash
+  docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.production \
+    exec postgres sh /docker-entrypoint-initdb.d/05-app-role.sh
+  ```
+
+  `python -m app.cli reset-data` and `renumber-calls` change tables: run them
+  with `DATABASE_URL` set to the owner's address (`MIGRATION_DATABASE_URL`).
+  The backend logs a warning at start when it is connected as a superuser.
 - **First admin**: with `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD`
   set, an admin is created while the user table is empty. Sign in, create
   the real accounts under **Administration**, then clear both variables.
@@ -83,7 +100,7 @@ with a default password); never use it in production.
   media streams for up to 30 minutes, so live calls are not cut.
 
 With `APP_ENV=production` the API refuses to start on unsafe settings (weak
-`AUTH_SECRET_KEY`, missing database, wildcard CORS, telephony without
+`AUTH_SECRET_KEY` or `METRICS_TOKEN`, missing database, wildcard CORS, telephony without
 webhook signatures or stream tokens, a Redis live-state store with an
 in-memory call mapping, any `replace-with-...` placeholder left from the
 example file) and lists what to fix.
