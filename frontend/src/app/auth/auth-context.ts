@@ -7,6 +7,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
+  // Signs out here and on the server (every token the user holds ends).
   logout: () => void
   // Renews the access token; see useKeepSessionAlive.
   refreshSession: () => Promise<void>

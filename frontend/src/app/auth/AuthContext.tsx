@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
-    authService.logout()
+    authService.signOut()
     setSession(null)
     setStatusMessage(null)
   }, [])

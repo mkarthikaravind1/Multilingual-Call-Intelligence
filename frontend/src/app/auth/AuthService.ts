@@ -117,6 +117,26 @@ export class AuthService {
     clearSessionStorage()
   }
 
+  // The user chose to sign out: clears this browser at once, then tells the
+  // server, which ends every token the user holds (another browser, a copy
+  // of this one). The request carries the old token itself and survives the
+  // move to the sign-in page (keepalive); if it fails (offline, token
+  // already expired), the sign-out here still stands.
+  signOut(): void {
+    const token = this.getAccessToken()
+    this.logout()
+    if (!token) {
+      return
+    }
+    void apiClient
+      .request<void>(
+        '/api/v1/auth/logout',
+        { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true },
+        true,
+      )
+      .catch(() => undefined)
+  }
+
   private resolveRole(rawRole: string | undefined): UserRole | null {
     if (!rawRole) {
       return null

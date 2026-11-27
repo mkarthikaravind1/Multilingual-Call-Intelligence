@@ -80,6 +80,9 @@ ALLOWED = {
 # No user signs in to these: the public sign-in, the telephony provider's
 # webhooks (signed by the provider) and the probes.
 NOT_FOR_USERS = ("/auth/login", "/telephony/", "/health/", "/metrics")
+# Signing out ends the token the sweep sends every request with, so it is
+# left out of the sweep; every role may sign out (test_every_role_can_sign_out).
+NOT_SWEPT = ("/auth/logout",)
 
 
 def _endpoints(api: _Api) -> list[tuple[str, str]]:
@@ -87,7 +90,7 @@ def _endpoints(api: _Api) -> list[tuple[str, str]]:
         (method.upper(), path)
         for path, methods in api.client.app.openapi()["paths"].items()
         for method in methods
-        if not any(part in path for part in NOT_FOR_USERS)
+        if not any(part in path for part in NOT_FOR_USERS + NOT_SWEPT)
     )
 
 

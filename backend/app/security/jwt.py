@@ -25,6 +25,9 @@ def create_access_token(
         "iat": now,
         "auth_time": now if auth_time is None else auth_time,
         "exp": now + settings.auth_access_token_expire_minutes * 60,
+        # The user's token_version when issued: signing out raises it, which
+        # ends this token (see get_current_session).
+        "ver": user.token_version,
     }
     return jwt.encode(payload, settings.auth_secret_key, algorithm=_ALGORITHM)
 

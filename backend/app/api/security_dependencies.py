@@ -53,6 +53,12 @@ def get_current_session(
     ):
         raise _CREDENTIALS_ERROR
 
+    # Signing out raises the user's token_version and ends every token
+    # issued under an older one. Tokens from before "ver" existed count as 0.
+    version = payload.get("ver", 0)
+    if type(version) is not int or version != user.token_version:
+        raise _CREDENTIALS_ERROR
+
     return user, payload
 
 

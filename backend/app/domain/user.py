@@ -35,6 +35,10 @@ class User:
     # Where the telephony provider reaches the user: a phone number as
     # "+<digits>", or a SIP address ("sip:name@host").
     dial_target: str | None = None
+    # Raised by one when the user signs out: every token carries the number
+    # it was issued under ("ver"), and one with an older number is refused,
+    # so signing out ends the user's sessions on every device.
+    token_version: int = 0
 
     @property
     def name(self) -> str:

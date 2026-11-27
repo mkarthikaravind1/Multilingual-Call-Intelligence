@@ -1,13 +1,14 @@
 import math
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.api.audit import note_detail, note_user
-from app.api.dependencies import get_auth_service, get_login_throttle
+from app.api.dependencies import get_auth_service, get_login_throttle, get_user_repository
 from app.api.security_dependencies import get_current_session
 from app.api.v1.auth_schemas import LoginRequest, TokenResponse
 from app.domain.user import User
+from app.domain.user_repository import UserRepository
 from app.core.config import get_settings
 from app.security.jwt import create_access_token
 from app.services.auth_service import AuthService, InvalidCredentialsError
@@ -67,3 +68,17 @@ def refresh(session: tuple[User, dict] = Depends(get_current_session)) -> TokenR
             headers={"WWW-Authenticate": "Bearer"},
         )
     return TokenResponse(access_token=create_access_token(user, auth_time=int(signed_in)))
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    session: tuple[User, dict] = Depends(get_current_session),
+    user_repository: UserRepository = Depends(get_user_repository),
+) -> Response:
+    """Sign out on the server: raises the user's token_version, so this
+    token and every other one the user holds (another browser, a copy)
+    stop working at once, refresh included. Recorded in the audit log like
+    any other change."""
+    user, _claims = session
+    user_repository.end_sessions(user.user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

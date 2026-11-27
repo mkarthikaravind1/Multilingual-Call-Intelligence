@@ -344,6 +344,10 @@ class UserModel(Base):
     display_name: Mapped[str | None] = mapped_column(String, nullable=True)
     location_id: Mapped[str | None] = mapped_column(String, nullable=True)
     dial_target: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
+    # Raised by one on sign-out (see User.token_version).
+    token_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
 
     __table_args__ = (Index("ix_users_email", "email"),)
 

@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.domain.user import User, UserRole
@@ -19,6 +19,7 @@ def _to_domain(model: UserModel) -> User:
         display_name=model.display_name,
         location_id=model.location_id,
         dial_target=model.dial_target,
+        token_version=model.token_version,
     )
 
 
@@ -34,6 +35,9 @@ def _to_model(user: User) -> UserModel:
         display_name=user.display_name,
         location_id=user.location_id,
         dial_target=user.dial_target,
+        # token_version is left out on purpose: merge() then leaves the
+        # stored value alone, so saving an older copy of the user cannot
+        # undo a sign-out. Only end_sessions() changes it; a new row gets 0.
     )
 
 
@@ -58,3 +62,11 @@ class PostgresUserRepository(UserRepository):
         with self._session_factory() as session:
             models = session.scalars(select(UserModel).order_by(UserModel.created_at)).all()
             return tuple(_to_domain(model) for model in models)
+
+    def end_sessions(self, user_id: str) -> None:
+        with self._session_factory() as session, session.begin():
+            session.execute(
+                update(UserModel)
+                .where(UserModel.user_id == user_id)
+                .values(token_version=UserModel.token_version + 1)
+            )

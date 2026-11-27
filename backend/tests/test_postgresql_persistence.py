@@ -1157,6 +1157,28 @@ def test_users_keep_when_their_password_was_reset(session_factory):
     assert repo.get_by_id("u-1").password_changed_at == 5.5
 
 
+
+def test_signing_out_raises_the_token_version_and_a_later_save_keeps_it(session_factory):
+    """SEC-14: end_sessions is one UPDATE; save() (merge) leaves the stored
+    token_version alone, so saving an older copy cannot undo a sign-out."""
+    from dataclasses import replace
+
+    from app.domain.user import User, UserRole
+    from app.infrastructure.database.repositories.user_repository import PostgresUserRepository
+
+    repo = PostgresUserRepository(session_factory)
+    repo.save(User("u-1", "a@dealer.com", "hash", UserRole.ICR, True, 1.0))
+    older_copy = repo.get_by_id("u-1")
+    assert older_copy.token_version == 0
+
+    repo.end_sessions("u-1")
+    repo.end_sessions("u-1")
+    repo.save(replace(older_copy, display_name="Asha"))
+
+    stored = repo.get_by_id("u-1")
+    assert (stored.token_version, stored.display_name) == (2, "Asha")
+    repo.end_sessions("nobody")  # no such user: nothing happens
+
 def test_a_line_id_used_by_another_call_is_refused_and_nothing_is_overwritten(session_factory):
     from app.domain.conversation import UtteranceIdInUseError
 
