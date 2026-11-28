@@ -636,8 +636,8 @@ Not implemented today:
 - GPU or hosted diarization for lower latency.
 - More frontend tests: Vitest with Testing Library covers the helpers, API
   client, shared components, and the dashboard, ongoing calls, escalations and
-  complaints pages, plus post-call loading and role-based navigation (`npm test`
-  in `frontend/`); call history, administration and live-call screens still
-  need broader coverage.
+  complaints pages, plus post-call error/navigation handling and AI Improvement
+  Center review (`npm test` in `frontend/`); call history, administration and
+  live-call screens still need broader coverage.
 - Redis pub/sub for live updates instead of revision polling, and
   reporting dashboards over the stored analytics.
