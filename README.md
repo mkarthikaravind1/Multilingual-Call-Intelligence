@@ -624,7 +624,8 @@ after, is in [GO-LIVE-CHECKLIST.md](GO-LIVE-CHECKLIST.md).
 - Local diarization on CPU is slow; the first call after a restart waits
   for the model to load.
 - WhatsApp delivery falls back to SMS; there is no WhatsApp provider.
-- The frontend has no automated unit tests yet.
+- Frontend automated tests cover core helpers, components and several pages;
+  coverage of the remaining pages and live-call screens is still incomplete.
 
 ## Future improvements
 
@@ -633,8 +634,9 @@ Not implemented today:
 - Real CRM adapters and a dealer-specific pricing source.
 - Additional LLM/ASR providers and a WhatsApp provider.
 - GPU or hosted diarization for lower latency.
-- More frontend tests: Vitest with Testing Library is set up and covers the
-  helpers, the API client and the shared components (`npm test` in
-  `frontend/`); the pages and live-call screens are not covered yet.
+- More frontend tests: Vitest with Testing Library covers the helpers, API
+  client, shared components, and the dashboard, ongoing calls, escalations and
+  complaints pages (`npm test` in `frontend/`); call history, post-call
+  analysis, administration and live-call screens still need coverage.
 - Redis pub/sub for live updates instead of revision polling, and
   reporting dashboards over the stored analytics.
