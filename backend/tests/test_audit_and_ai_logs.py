@@ -22,7 +22,7 @@ from app.ai.llm.logged_client import LoggedLLMClient
 from app.ai.question.provider import QuestionSuggestionProvider
 from app.ai.sentiment.provider import SentimentAnalysisProvider, SentimentLabel, SentimentResult
 from app.api.app_factory import API_V1_PREFIX, create_app
-from app.api.audit import NOT_RECORDED, RECORDED_READS
+from app.api.audit import NOT_RECORDED, RECORDED_READS, TRANSCRIPT_READS
 from app.api.wiring import build_api_services
 from app.composition import providers
 from app.core.config import Settings
@@ -731,9 +731,51 @@ def test_requests_that_change_nothing_are_left_out():
     call_id = api.start_call(icr)
 
     assert api.client.post("/api/v1/auth/refresh", headers=icr).status_code == 200
-    assert api.client.post(f"/api/v1/calls/{call_id}/live-token", headers=icr).status_code == 200
 
     assert [e.action for e in api.audit()] == ["start_call"]
+
+
+def test_a_persons_first_transcript_read_of_a_call_is_recorded_then_not_for_a_while():
+    api = _Api()
+    icr = api.user("icr-1", UserRole.ICR)
+    call_id = api.start_call(icr)
+    other_call = api.start_call(icr, "call-b")
+
+    for _ in range(3):
+        assert api.client.get(f"/api/v1/calls/{call_id}", headers=icr).status_code == 200
+    assert api.client.get(f"/api/v1/calls/{call_id}/analysis", headers=icr).status_code == 200
+    assert api.client.post(f"/api/v1/calls/{call_id}/live-token", headers=icr).status_code == 200
+    assert api.client.get(f"/api/v1/calls/{other_call}", headers=icr).status_code == 200
+
+    reads = [e for e in api.audit() if (e.detail or {}).get("read") == "transcript"]
+    assert [(e.action, e.target_id, e.user_id) for e in reads] == [
+        ("get_call", call_id, "icr-1"),
+        ("get_call", other_call, "icr-1"),
+    ]
+
+
+def test_a_refused_transcript_read_is_always_recorded():
+    api = _Api()
+    icr = api.user("icr-1", UserRole.ICR)
+    call_id = api.start_call(icr)
+
+    for _ in range(2):
+        assert api.client.get(f"/api/v1/calls/{call_id}").status_code == 401
+
+    reads = [e for e in api.audit() if (e.detail or {}).get("read") == "transcript"]
+    assert [e.status_code for e in reads] == [401, 401]
+
+
+def test_transcript_reads_are_recorded_again_after_the_window():
+    from app.api.audit import TRANSCRIPT_READ_WINDOW, _RecentReads
+
+    now = [0.0]
+    reads = _RecentReads(TRANSCRIPT_READ_WINDOW, clock=lambda: now[0])
+    assert reads.first_in_window("u", "c")
+    assert not reads.first_in_window("u", "c")
+    assert reads.first_in_window("other", "c")
+    now[0] = TRANSCRIPT_READ_WINDOW + 1
+    assert reads.first_in_window("u", "c")
 
 
 def test_the_listed_exceptions_are_real_endpoints():
@@ -745,6 +787,7 @@ def test_the_listed_exceptions_are_real_endpoints():
     paths = {path for path, _ in declared}
 
     assert NOT_RECORDED <= paths
+    assert TRANSCRIPT_READS <= paths
     assert all((path, "GET") in declared for path in RECORDED_READS)
     assert not any((path, "GET") in declared for path in NOT_RECORDED)
 

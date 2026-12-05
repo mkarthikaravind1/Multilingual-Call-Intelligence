@@ -64,10 +64,16 @@ class CallRecordingStore:
                 self._recordings.popitem(last=False)
 
     def take(self, call_id: str) -> CallRecording | None:
+        return self.take_entry(call_id)[1]
+
+    def take_entry(self, call_id: str) -> tuple[bool, CallRecording | None]:
+        """Whether this store had the call at all, and its recording (None
+        for a call recorded in parts). Lets a caller tell a call never held
+        here (look elsewhere) from one held but unusable (do not)."""
         with self._lock:
             self._expire()
             entry = self._recordings.pop(call_id, None)
-        return None if entry is None else entry[1]
+        return (False, None) if entry is None else (True, entry[1])
 
     def _expire(self) -> None:
         deadline = self._clock() - self._ttl_seconds

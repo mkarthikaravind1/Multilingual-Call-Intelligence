@@ -280,6 +280,12 @@ def configuration_problems(settings: Settings) -> list[str]:
     if settings.bootstrap_admin_password and len(settings.bootstrap_admin_password) < 12:
         problems.append("BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters.")
 
+    if not settings.call_retention_days or settings.call_retention_days <= 0:
+        problems.append(
+            "CALL_RETENTION_DAYS must say how many days a finished call is kept "
+            "(0 keeps customers' calls for ever)."
+        )
+
     return problems
 
 

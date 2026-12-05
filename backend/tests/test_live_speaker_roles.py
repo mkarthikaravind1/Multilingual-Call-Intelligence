@@ -739,3 +739,174 @@ def test_a_workflow_that_cannot_name_speakers_is_left_alone():
     pipeline.process_audio("call-1", b"b", 2.0)
 
     assert [u.speaker_role for u in workflow.utterances] == [SpeakerRole.UNKNOWN, SpeakerRole.ICR]
+
+
+# ---- A settled line names an open line only when it is part of it (L5) ----
+
+
+@pytest.mark.parametrize(
+    ("open_line", "said", "expected"),
+    [
+        # A longer settled line, found as whole words anywhere in the open line.
+        ("Good morning sir, this is Arun from the service centre", "this is Arun from", True),
+        ("Good morning, sir. This is Arun.", "good morning sir", True),
+        # Only part of a word does not count.
+        ("The bookings are full this week", "kings are full", False),
+        # A short line counts only where the open line was carried on from it.
+        ("I said the brake is fine ok", "ok", True),
+        ("ok so the brake pads were not changed", "ok", False),
+        ("the car is okay now", "ok", False),
+        ("yes sir", "Yes, sir.", True),
+        ("", "ok", False),
+        ("anything", "", False),
+    ],
+)
+def test_a_settled_line_is_matched_by_whole_words(open_line, said, expected):
+    from app.services.audio_processing_pipeline import _continues
+
+    assert _continues(open_line, said) is expected
+
+
+# ---- A mixed chunk is cut where the speaker changes (L6) ----
+
+
+def _wav_of(seconds: float, rate: int = 16_000) -> bytes:
+    import io
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as clip:
+        clip.setnchannels(1)
+        clip.setsampwidth(2)
+        clip.setframerate(rate)
+        clip.writeframes(bytes(2 * int(seconds * rate)))
+    return buffer.getvalue()
+
+
+def _seconds_of(audio: bytes) -> float:
+    import io
+    import wave
+
+    with wave.open(io.BytesIO(audio), "rb") as clip:
+        return clip.getnframes() / clip.getframerate()
+
+
+class _PartASR(ASRProvider):
+    """Hears a text per request, over the whole part; None: no speech."""
+
+    def __init__(self, texts):
+        self._texts = list(texts)
+        self.lengths: list[float] = []
+
+    def transcribe(self, audio: bytes) -> ASRResult:
+        from app.ai.asr.provider import NoSpeechDetected
+
+        seconds = _seconds_of(audio)
+        self.lengths.append(round(seconds, 2))
+        text = self._texts.pop(0)
+        if text is None:
+            raise NoSpeechDetected("silence")
+        return ASRResult(text, "en", 0.0, seconds, 0.9)
+
+
+def _splitting_pipeline(texts, diarized):
+    workflow = _Workflow()
+    diarization = _Diarization(diarized)
+    asr = _PartASR(texts)
+    pipeline = AudioProcessingPipeline(
+        asr_provider=asr,
+        language_provider=_Language(),
+        diarization_provider=diarization,
+        role_provider=SessionRoleIdentificationProvider(SpeakerSession("call-1")),
+        workflow_service=workflow,
+        split_min_turn_seconds=1.0,
+    )
+    return pipeline, workflow, diarization, asr
+
+
+def test_a_chunk_with_two_speakers_becomes_a_line_for_each():
+    pipeline, workflow, diarization, asr = _splitting_pipeline(
+        ["thank you for calling, how may I help you", "okay sir anything else", "the delivery was late"],
+        [
+            [seg("SPEAKER_00", ICR_VOICE, 0.0, 2.0)],
+            [seg("SPEAKER_00", _near(ICR_VOICE), 0.0, 2.0), seg("SPEAKER_01", CUSTOMER_VOICE, 2.4, 4.0)],
+        ],
+    )
+
+    pipeline.process_audio("call-1", _wav_of(2.0), 0.0)
+    pipeline.process_audio("call-1", _wav_of(4.0), 2.0)
+
+    assert [(u.speaker_role, u.transcript) for u in workflow.utterances] == [
+        (SpeakerRole.ICR, "thank you for calling, how may I help you"),
+        (SpeakerRole.ICR, "okay sir anything else"),
+        (SpeakerRole.CUSTOMER, "the delivery was late"),
+    ]
+    # Cut in the middle of the pause between them, and diarized once a chunk.
+    assert asr.lengths == [2.0, 2.2, 1.8]
+    assert [round(u.start_time, 1) for u in workflow.utterances[1:]] == [2.0, 4.2]
+    assert diarization.calls == 2
+
+
+def test_a_short_interjection_does_not_split_the_chunk():
+    pipeline, workflow, diarization, asr = _splitting_pipeline(
+        ["my car was delivered late and nobody called me"],
+        [[seg("SPEAKER_00", ICR_VOICE, 0.0, 3.2), seg("SPEAKER_01", CUSTOMER_VOICE, 3.3, 3.8),
+          seg("SPEAKER_00", ICR_VOICE, 3.9, 6.0)]],
+    )
+
+    pipeline.process_audio("call-1", _wav_of(6.0), 0.0)
+
+    assert len(workflow.utterances) == 1
+    assert asr.lengths == [6.0]
+    assert diarization.calls == 1
+
+
+def test_a_part_without_words_still_lets_the_other_speakers_part_in():
+    pipeline, workflow, _, asr = _splitting_pipeline(
+        [None, "the delivery was late"],
+        [[seg("SPEAKER_00", ICR_VOICE, 0.0, 2.0), seg("SPEAKER_01", CUSTOMER_VOICE, 2.0, 4.0)]],
+    )
+
+    pipeline.process_audio("call-1", _wav_of(4.0), 0.0)
+
+    assert [u.transcript for u in workflow.utterances] == ["the delivery was late"]
+    assert len(asr.lengths) == 2
+
+
+def test_splitting_is_off_unless_asked_for_and_never_for_a_track():
+    pipeline, workflow, diarization = _pipeline([("okay sir", 0.0, 4.0)])[:3]
+    pipeline.process_audio(
+        "call-1", _wav_of(4.0), 0.0, track="outbound", speaker_role=SpeakerRole.ICR
+    )
+    assert diarization.calls == 0
+    assert len(workflow.utterances) == 1
+
+
+@pytest.mark.parametrize(
+    ("segments", "expected"),
+    [
+        ([], []),
+        ([seg("A", None, 0.0, 3.0)], [("A", 3.0, None)]),
+        (
+            [seg("A", None, 0.0, 2.0), seg("B", None, 2.5, 4.0)],
+            [("A", 2.0, 2.25), ("B", 1.5, None)],
+        ),
+        # A turn under a second joins its neighbour; then A is one turn.
+        (
+            [seg("A", None, 0.0, 2.0), seg("B", None, 2.0, 2.5), seg("A", None, 2.5, 5.0)],
+            [("A", 5.0, None)],
+        ),
+        # A short start joins the turn after it.
+        ([seg("B", None, 0.0, 0.4), seg("A", None, 0.5, 3.0)], [("A", 2.9, None)]),
+        # Overlapping speech: cut where the next speaker begins.
+        (
+            [seg("A", None, 0.0, 2.2), seg("B", None, 2.0, 4.0)],
+            [("A", 2.2, 2.0), ("B", 2.0, None)],
+        ),
+    ],
+)
+def test_speaker_runs(segments, expected):
+    from app.services.audio_processing_pipeline import speaker_runs
+
+    got = [(s, round(spoken, 2), None if cut is None else round(cut, 2)) for s, spoken, cut in speaker_runs(segments, 1.0)]
+    assert got == expected

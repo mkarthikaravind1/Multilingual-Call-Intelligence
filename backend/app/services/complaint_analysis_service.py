@@ -45,6 +45,9 @@ def agreed(first: list, second: list) -> CheckedDetections:
                 known,
                 probed=known.probed or detection.probed,
                 covered=known.covered or detection.covered,
+                # The lines either answer names, so a line keeps its tag
+                # when only the second answer pointed at it.
+                lines=tuple(dict.fromkeys((*known.lines, *detection.lines))),
             )
         )
     checked = getattr(first, "checked", frozenset()) & getattr(second, "checked", frozenset())

@@ -272,6 +272,15 @@ class Settings(BaseSettings):
     # same speaker earlier in the call: a calm, raised or agitated voice,
     # kept on the line and shown beside the customer's lines.
     voice_tone_enabled: bool = True
+    # Mixed audio (both speakers in one stream): a chunk in which the
+    # speaker changes, each speaking at least this many seconds, is cut
+    # there and each part transcribed on its own, so a line holds one
+    # person's words and gets their role. Costs one more ASR request per
+    # part. 0 (the default) turns it off: on the test recordings the speaker
+    # model often named a short part's speaker wrongly, so cutting did not
+    # yet make the roles better. Calls with a track per speaker (Plivo,
+    # Asterisk) are not affected either way.
+    live_split_min_turn_seconds: float = 0.0
     # Tell the tone analysis how the customer sounded ("[voice: raised]"
     # on the line), and let a clearly agitated voice move a neutral line
     # to negative (never further, never anything else).

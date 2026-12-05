@@ -1,9 +1,11 @@
+import io
 import logging
 import string
 import time
+import wave
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Protocol
 from uuid import uuid4
 
@@ -31,7 +33,12 @@ from app.audio.voice_tone import VoiceBaselines, VoiceFeatures, measure_wav
 from app.domain.conversation import UtteranceNotLatestError
 from app.core.languages import INDIC_LANGUAGES
 from app.domain.utterance import SpeakerRole, Utterance
-from app.observability.metrics import PROVIDER_ERRORS, PROVIDER_REQUEST_DURATION, VOICE_TONES
+from app.observability.metrics import (
+    LIVE_CHUNK_SPLITS,
+    PROVIDER_ERRORS,
+    PROVIDER_REQUEST_DURATION,
+    VOICE_TONES,
+)
 from app.services.call_workflow_service import CallAnalysisResult
 from app.services.language_lock import LanguageLock
 from app.services.speaker_alignment import align_timed_text_to_speakers
@@ -75,8 +82,13 @@ class AudioProcessingPipeline:
         id_factory: Callable[[], str] = lambda: str(uuid4()),
         language_lock: LanguageLock | None = None,
         voice_tone: bool = False,
+        split_min_turn_seconds: float = 0.0,
     ) -> None:
         self._asr_provider = asr_provider
+        # Mixed audio: a chunk in which the speaker changes, each side
+        # speaking at least this long, is transcribed in parts, one per
+        # speaker, so a line holds one person's words. 0: never split.
+        self._split_min_turn_seconds = split_min_turn_seconds
         # Live audio: tells the ASR each speaker's language once it is
         # known (only for ASR providers that take a language hint).
         self._language_lock = (
@@ -129,13 +141,137 @@ class AudioProcessingPipeline:
         already heard it: the audio is then not sent for transcription again
         (it is still what tells the speakers of a mixed stream apart), and
         the language that recogniser named is taken as it is.
+
+        A chunk of a mixed stream in which the speaker changes is first cut
+        where they change (see split_min_turn_seconds); each part is then
+        added as a chunk of its own.
         """
+        diarization = None
+        if (
+            self._split_min_turn_seconds > 0
+            and track is None
+            and speaker_role is None
+            and transcribed is None
+        ):
+            self._validate_input(audio, start_offset)
+            try:
+                diarization = self._diarize(audio)
+            except (AudioPipelineError, DiarizationError):
+                diarization = None  # tried again, as before, for the role
+            parts = None if diarization is None else self._speaker_parts(audio, *diarization)
+            if parts is not None:
+                return self._process_parts(
+                    call_id, parts, start_offset, continues_previous, ends_utterance
+                )
+        return self._process_chunk(
+            call_id,
+            audio,
+            start_offset,
+            continues_previous=continues_previous,
+            ends_utterance=ends_utterance,
+            track=track,
+            speaker_role=speaker_role,
+            transcribed=transcribed,
+            # Already diarized: the chunk's speaker comes from the same answer.
+            diarization=diarization,
+        )
+
+    def _process_parts(
+        self,
+        call_id: str,
+        parts: list["_SpeakerPart"],
+        start_offset: float,
+        continues_previous: bool,
+        ends_utterance: bool,
+    ) -> CallAnalysisResult:
+        """Each speaker's part of a chunk as a line of its own: only the
+        first may carry on the line before it, only the last stays open."""
+        result: CallAnalysisResult | None = None
+        heard = False
+        for index, part in enumerate(parts):
+            first, last = index == 0, index == len(parts) - 1
+            try:
+                result = self._process_chunk(
+                    call_id,
+                    part.audio,
+                    start_offset + part.start,
+                    continues_previous=continues_previous and first,
+                    ends_utterance=ends_utterance if last else True,
+                    diarization=(part.segments, part.roles),
+                )
+                heard = True
+            except NoSpeechDetected:
+                # A short part may hold no words the ASR can make out; the
+                # other speaker's part still counts.
+                continue
+        if not heard:
+            raise EmptyTranscriptError("No speech in any speaker's part of the chunk.")
+        return result  # type: ignore[return-value]
+
+    def _speaker_parts(
+        self,
+        audio: bytes,
+        segments: list[DiarizedSegment],
+        roles: dict[str, AISpeakerRole],
+    ) -> list["_SpeakerPart"] | None:
+        """The chunk cut where its speaker changes, or None to keep it
+        whole (one speaker, or no turn long enough)."""
+        runs = speaker_runs(segments, self._split_min_turn_seconds)
+        if len(runs) < 2:
+            return None
+        try:
+            pcm, rate, params = _read_wav(audio)
+        except (wave.Error, EOFError):
+            return None
+        total = len(pcm) / (params.sampwidth * params.nchannels) / rate
+        cuts = [0.0, *(cut for _, _, cut in runs[:-1]), total]
+        parts = []
+        for start, end in zip(cuts, cuts[1:]):
+            if end - start <= 0:
+                continue
+            parts.append(
+                _SpeakerPart(
+                    start=start,
+                    audio=_wav_slice(pcm, rate, params, start, end),
+                    segments=[
+                        replace(
+                            s,
+                            start_time=max(s.start_time, start) - start,
+                            end_time=min(s.end_time, end) - start,
+                        )
+                        for s in segments
+                        if min(s.end_time, end) > max(s.start_time, start)
+                    ],
+                    roles=roles,
+                )
+            )
+        if len(parts) < 2:
+            return None
+        LIVE_CHUNK_SPLITS.inc(str(len(parts)))
+        logger.info(
+            "Speaker changes in a %.1fs chunk; transcribing it in %d parts", total, len(parts)
+        )
+        return parts
+
+    def _process_chunk(
+        self,
+        call_id: str,
+        audio: bytes,
+        start_offset: float,
+        *,
+        continues_previous: bool,
+        ends_utterance: bool,
+        track: str | None = None,
+        speaker_role: SpeakerRole | None = None,
+        transcribed: ASRResult | None = None,
+        diarization: tuple[list[DiarizedSegment], dict[str, AISpeakerRole]] | None = None,
+    ) -> CallAnalysisResult:
         # Taken up front: if this chunk fails, the next one starts afresh.
         open_utterance = self._open_utterances.pop(track, None)
         open_voice = self._open_voices.pop(track, None)
         self._speaker_spans = None
         utterance = self._build_live_utterance(
-            audio, start_offset, track, speaker_role, transcribed
+            audio, start_offset, track, speaker_role, transcribed, diarization
         )
         voice = self._measure_voice(audio, utterance, start_offset)
 
@@ -252,7 +388,8 @@ class AudioProcessingPipeline:
         # A line still open keeps its new speaker when it grows.
         for track, open_utterance in list(self._open_utterances.items()):
             role = next(
-                (r for said, r in roles.items() if said in open_utterance.transcript), None
+                (r for said, r in roles.items() if _continues(open_utterance.transcript, said)),
+                None,
             )
             if open_utterance.speaker_role == SpeakerRole.UNKNOWN and role is not None:
                 self._open_utterances[track] = replace(open_utterance, speaker_role=role)
@@ -265,6 +402,7 @@ class AudioProcessingPipeline:
         track: str | None,
         speaker_role: SpeakerRole | None,
         transcribed: ASRResult | None = None,
+        diarization: tuple[list[DiarizedSegment], dict[str, AISpeakerRole]] | None = None,
     ) -> Utterance:
         self._validate_input(audio, start_offset)
         asr_result = transcribed or self._transcribe_live(audio, track)
@@ -272,8 +410,15 @@ class AudioProcessingPipeline:
         # the language provider as well would hold every line back.
         known = None if transcribed is None else (transcribed.detected_language,)
         if speaker_role is None:
+            segments, role_map = diarization if diarization is not None else (None, None)
             utterance = self._build_single_utterance(
-                audio, asr_result, start_offset, learn_roles=True, languages=known
+                audio,
+                asr_result,
+                start_offset,
+                diarization_segments=segments,
+                role_map=role_map,
+                learn_roles=True,
+                languages=known,
             )
         else:
             languages = known or self._identify_languages(asr_result)
@@ -562,6 +707,90 @@ class AudioProcessingPipeline:
             )
         return max(overlaps, key=lambda speaker_id: overlaps[speaker_id])
 
+
+@dataclass(frozen=True)
+class _SpeakerPart:
+    """One speaker's part of a mixed chunk: where in the chunk it starts,
+    its audio (WAV), and the chunk's diarization as the part sees it."""
+
+    start: float
+    audio: bytes
+    segments: list[DiarizedSegment]
+    roles: dict[str, AISpeakerRole]
+
+
+def speaker_runs(
+    segments: list[DiarizedSegment], min_turn_seconds: float
+) -> list[tuple[str, float, float | None]]:
+    """Who speaks in turn in a chunk: (speaker, seconds spoken, where to
+    cut after them) per turn, the last with no cut. A turn shorter than
+    min_turn_seconds (a "yes", a cough, a wrong label) is counted as part of
+    the turn before it (or after it, at the start), so only clear changes
+    of speaker are cut at."""
+    runs: list[list] = []  # [speaker, start, end, spoken]
+    for segment in sorted(segments, key=lambda s: s.start_time):
+        length = max(segment.end_time - segment.start_time, 0.0)
+        if runs and runs[-1][0] == segment.speaker_id:
+            runs[-1][2] = max(runs[-1][2], segment.end_time)
+            runs[-1][3] += length
+        else:
+            runs.append([segment.speaker_id, segment.start_time, segment.end_time, length])
+
+    changed = True
+    while changed and len(runs) > 1:
+        changed = False
+        for index, run in enumerate(runs):
+            if run[3] >= min_turn_seconds:
+                continue
+            # Too short to be a turn of its own: joins a neighbour.
+            other = runs[index - 1] if index > 0 else runs[index + 1]
+            other[1] = min(other[1], run[1])
+            other[2] = max(other[2], run[2])
+            other[3] += run[3]
+            del runs[index]
+            changed = True
+            break
+        # Neighbours of the same speaker are one turn.
+        merged: list[list] = []
+        for run in runs:
+            if merged and merged[-1][0] == run[0]:
+                merged[-1][2] = max(merged[-1][2], run[2])
+                merged[-1][3] += run[3]
+            else:
+                merged.append(run)
+        runs = merged
+
+    result: list[tuple[str, float, float | None]] = []
+    for index, run in enumerate(runs):
+        if index == len(runs) - 1:
+            result.append((run[0], run[3], None))
+            continue
+        following = runs[index + 1]
+        # In the gap between them; where they overlap, where the next begins.
+        cut = (run[2] + following[1]) / 2 if following[1] >= run[2] else following[1]
+        result.append((run[0], run[3], cut))
+    return result
+
+
+def _read_wav(audio: bytes) -> tuple[bytes, int, "wave._wave_params"]:
+    with wave.open(io.BytesIO(audio), "rb") as source:
+        params = source.getparams()
+        return source.readframes(source.getnframes()), source.getframerate(), params
+
+
+def _wav_slice(pcm: bytes, rate: int, params, start: float, end: float) -> bytes:
+    frame = params.sampwidth * params.nchannels
+    first = max(int(start * rate), 0) * frame
+    last = min(int(end * rate) * frame, len(pcm))
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as target:
+        target.setnchannels(params.nchannels)
+        target.setsampwidth(params.sampwidth)
+        target.setframerate(rate)
+        target.writeframes(pcm[first:last])
+    return buffer.getvalue()
+
+
 @contextmanager
 def _measured(provider: str) -> Iterator[None]:
     started = time.monotonic()
@@ -648,3 +877,24 @@ def _join_transcripts(previous: str, addition: str) -> str:
 
 def _boundary_key(word: str) -> str:
     return word.strip(_BOUNDARY_PUNCTUATION).casefold()
+
+
+# A settled line this short ("ok", "yes sir") is found in a longer open line
+# only at its end, where the open line was carried on from it; anywhere
+# else it is as likely someone else's "ok".
+_SHORT_SETTLED_WORDS = 3
+
+
+def _continues(open_transcript: str, said: str) -> bool:
+    """Whether a settled line is part of an open one: its words, whole and
+    in order, inside the open line's words."""
+    words = [key for key in map(_boundary_key, said.split()) if key]
+    open_words = [key for key in map(_boundary_key, open_transcript.split()) if key]
+    if not words or len(words) > len(open_words):
+        return False
+    if len(words) < _SHORT_SETTLED_WORDS:
+        return open_words[-len(words) :] == words
+    return any(
+        open_words[start : start + len(words)] == words
+        for start in range(len(open_words) - len(words) + 1)
+    )

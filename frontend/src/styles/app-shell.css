@@ -4739,3 +4739,10 @@
   font-size: 0.86rem;
   font-weight: 600;
 }
+
+/* Shown for the moment a page is downloaded the first time it opens. */
+.page-loading {
+  padding: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: 0.95rem;
+}

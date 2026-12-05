@@ -326,3 +326,125 @@ def test_would_settle_changes_nothing_itself():
     cov = coverage(Cost=C.PROBED)
     assert would_settle(cov, CheckedDetections([], ALL))
     assert status_of(cov) == {"Cost": C.PROBED}
+
+
+# ---- An unknown category is asked about once more (L2) ----
+
+
+def test_an_unknown_category_is_asked_for_again_and_a_complete_answer_checks_all():
+    llm = FakeLLM(json.dumps([item(), item("No Such Category")]), json.dumps([item()]))
+    result = LLMComplaintProvider(llm).detect(conversation("The bill was high."))
+    assert [d.category for d in result] == ["Cost"]
+    assert "Service Quality" in result.checked
+    assert "not in the list above" in llm.prompt
+
+
+@pytest.mark.parametrize(
+    "second",
+    [json.dumps([item(), item("Still Unknown")]), "nonsense"],
+    ids=["unknown-again", "unusable"],
+)
+def test_the_first_answer_stands_unchecked_when_asking_again_does_not_help(second):
+    result = detect(json.dumps([item(), item("No Such Category")]), second, second)
+    assert [d.category for d in result] == ["Cost"]
+    assert result.checked == frozenset()
+
+
+def test_a_failing_second_request_keeps_the_first_answer():
+    # FakeLLM has no second answer: the request fails.
+    result = detect(json.dumps([item(), item("No Such Category")]))
+    assert [d.category for d in result] == ["Cost"]
+    assert result.checked == frozenset()
+
+
+# ---- A long finished call is checked in parts (L7) ----
+
+
+def finished(*texts):
+    from app.domain.conversation import ConversationStatus
+
+    call = conversation(*texts)
+    call.status = ConversationStatus.COMPLETED
+    call.call_id = "CALL-LONG"
+    return call
+
+
+def test_a_long_finished_call_is_checked_part_by_part_and_merged():
+    lines = [f"line {n} " + "word " * 400 for n in range(30)]
+    call = finished(*lines)
+    assert not fits_whole(call)
+    from app.ai.llm.transcript import transcript_parts
+
+    parts = transcript_parts(call)
+    answers = [json.dumps([item("Cost", lines=[1])])] + ["[]"] * (len(parts) - 2)
+    answers.append(json.dumps([item("Turnaround Time", lines=[30], probed=True)]))
+    llm = FakeLLM(*answers)
+
+    result = LLMComplaintProvider(llm).detect(call)
+
+    assert sorted(d.category for d in result) == ["Cost", "Turnaround Time"]
+    assert "Service Quality" in result.checked
+    assert llm.answers == []
+    assert f"part {len(parts)} of {len(parts)}" in llm.prompt
+    assert "[30] CUSTOMER: line 29" in llm.prompt
+
+
+def test_a_part_that_cannot_be_read_leaves_the_long_call_unchecked():
+    call = finished(*[f"line {n} " + "word " * 400 for n in range(30)])
+    from app.ai.llm.transcript import transcript_parts
+
+    count = len(transcript_parts(call))
+    answers = [json.dumps([item()]), "nonsense", "nonsense"] + ["[]"] * (count - 2)
+    result = LLMComplaintProvider(FakeLLM(*answers)).detect(call)
+    assert [d.category for d in result] == ["Cost"]
+    assert result.checked == frozenset()
+
+
+def test_transcript_parts_overlap_keep_numbers_and_cover_every_line():
+    from app.ai.llm.transcript import transcript_parts
+
+    call = conversation(*[f"line {n} " + "word " * 400 for n in range(30)])
+    parts = transcript_parts(call)
+    assert len(parts) > 1
+    assert all(len(p) <= MAX_PROMPT_TRANSCRIPT_CHARS for p in parts)
+    seen = {line.split("]")[0] for p in parts for line in p.splitlines()}
+    assert seen == {f"[{n}" for n in range(1, 31)}
+    first_lines = [p.splitlines() for p in parts]
+    assert first_lines[0][-1] in first_lines[1]
+
+
+def test_a_short_call_is_one_part():
+    from app.ai.llm.transcript import transcript_parts
+
+    assert transcript_parts(conversation("hello", "hi")) == ["[1] CUSTOMER: hello\n[2] CUSTOMER: hi"]
+
+
+# ---- Lines keep their tags from both answers (L1) ----
+
+
+def test_two_answers_keep_the_lines_either_names():
+    both = agreed(
+        CheckedDetections([found("Cost")], ALL),
+        CheckedDetections(
+            [ComplaintDetectionResult("Cost", 0.9, "x", lines=(2,)),
+             ComplaintDetectionResult("Hygiene", 0.9, "x", lines=(3,))],
+            ALL,
+        ),
+    )
+    assert {d.category: d.lines for d in both} == {"Cost": (2,), "Hygiene": (3,)}
+
+
+def test_settling_returns_the_merged_answers_for_tagging_lines():
+    # The first answer drops Turnaround Time; the second keeps it, naming line 1.
+    cov = coverage(**{"Cost": C.DETECTED, "Turnaround Time": C.DETECTED})
+    second = CheckedDetections(
+        [ComplaintDetectionResult("Turnaround Time", 0.9, "x", lines=(1,))], ALL
+    )
+    analysis = SimpleNamespace(
+        coverage=cov,
+        detections=CheckedDetections([found("Cost")], ALL),
+    )
+    merged = processor(lifecycle(cov), second=second)._settle_complaints(None, analysis)
+    assert {d.category for d in merged} == {"Cost", "Turnaround Time"}
+    assert {d.category: d.lines for d in merged}["Turnaround Time"] == (1,)
+    assert set(status_of(cov)) == {"Cost", "Turnaround Time"}

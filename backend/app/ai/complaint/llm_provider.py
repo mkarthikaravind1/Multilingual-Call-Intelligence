@@ -1,4 +1,5 @@
 import logging
+from dataclasses import replace
 from typing import Any
 
 from app.ai.complaint.provider import (
@@ -14,9 +15,10 @@ from app.ai.llm.transcript import (
     call_data,
     fits_whole,
     numbered_transcript,
+    transcript_parts,
 )
 from app.domain.complaint_category import ComplaintCategory
-from app.domain.conversation import Conversation
+from app.domain.conversation import Conversation, ConversationStatus
 from app.domain.runtime_improvement_context import RuntimeImprovementContext
 from app.services.complaint_category_catalog import BUILT_IN_CATALOG, ComplaintCategoryCatalog
 
@@ -81,6 +83,20 @@ _NEVER_A_REPAIR = frozenset(
 # asked for again rather than read.
 _MAX_ITEMS_PER_CATEGORY = 3
 
+# Why an answer left an item out (see _parse_answer).
+_UNKNOWN_CATEGORY = "unknown category"
+_MALFORMED_ITEM = "malformed item"
+# Added when asking again because an item named a category not in the list.
+_KNOWN_CATEGORIES_NOTE = (
+    "\n\nYour previous answer named a category that is not in the list above. "
+    "Use only the category names listed, spelled exactly as written there."
+)
+# Added to each part of a long call that is checked in parts.
+_PART_NOTE = (
+    "\n\nThis is part {number} of {total} of a long call; the lines keep their "
+    "numbers in the whole call. Report the complaints raised in this part."
+)
+
 _RESPONSE_SHAPE = (
     '[{"kind": "<complaint or repair_request>", '
     '"category": "<exact category from the list>", '
@@ -111,28 +127,110 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
             return []
         categories = self._catalog.categories()
         allowed = {c.name for c in categories}
+        whole = fits_whole(conversation)
+        if not whole and getattr(conversation, "status", None) == ConversationStatus.COMPLETED:
+            # The call is over and too long for one prompt: every part of it
+            # is checked, so a complaint raised mid-call is not missed.
+            return self._detect_in_parts(conversation, learning_context, categories, allowed)
         try:
-            results, dropped = ask_for_json(
-                self._llm_client,
-                self._build_request(conversation, learning_context, categories),
-                lambda text: self._parse_answer(text, allowed),
-                "complaints",
-            )
-            # An answer about part of the call, or one that lost an item,
-            # says nothing about the categories it does not name.
-            complete = not dropped and fits_whole(conversation)
-            return CheckedDetections(results, checked=allowed if complete else ())
+            results, dropped = self._ask(conversation, learning_context, categories, allowed)
         except UnusableAnswer:
             return []
+        if dropped == _UNKNOWN_CATEGORY and whole:
+            # An item named a category the list does not have: asked once
+            # more, so the answer can settle the call. (A malformed item is
+            # only skipped; asking again rarely mends it.)
+            again = self._ask_again(conversation, learning_context, categories, allowed)
+            if again is not None:
+                return CheckedDetections(again, checked=allowed)
+        # An answer about part of the call, or one that lost an item,
+        # says nothing about the categories it does not name.
+        complete = not dropped and whole
+        return CheckedDetections(results, checked=allowed if complete else ())
+
+    def _ask(
+        self,
+        conversation: Conversation,
+        learning_context: tuple[RuntimeImprovementContext, ...],
+        categories: tuple[ComplaintCategory, ...],
+        allowed: set[str],
+        transcript: str | None = None,
+        note: str = "",
+    ) -> tuple[list[ComplaintDetectionResult], str]:
+        request = self._build_request(conversation, learning_context, categories, transcript)
+        if note:
+            request = replace(request, prompt=request.prompt + note)
+        return ask_for_json(
+            self._llm_client,
+            request,
+            lambda text: self._parse_answer(text, allowed),
+            "complaints",
+        )
+
+    def _ask_again(
+        self,
+        conversation: Conversation,
+        learning_context: tuple[RuntimeImprovementContext, ...],
+        categories: tuple[ComplaintCategory, ...],
+        allowed: set[str],
+    ) -> list[ComplaintDetectionResult] | None:
+        """A second answer when the first left an item out; None unless it
+        is complete. Never fails: the first answer then stands."""
+        try:
+            results, dropped = self._ask(
+                conversation, learning_context, categories, allowed, note=_KNOWN_CATEGORIES_NOTE
+            )
+        except Exception:
+            logger.warning("Asking again for the complaints failed; keeping the first answer")
+            return None
+        return None if dropped else results
+
+    def _detect_in_parts(
+        self,
+        conversation: Conversation,
+        learning_context: tuple[RuntimeImprovementContext, ...],
+        categories: tuple[ComplaintCategory, ...],
+        allowed: set[str],
+    ) -> list[ComplaintDetectionResult]:
+        """A long finished call checked part by part, the parts' complaints
+        merged. Checked (so it may settle the call) only when every part
+        gave a complete answer."""
+        parts = transcript_parts(conversation)
+        merged: dict[str, ComplaintDetectionResult] = {}
+        complete = True
+        for number, part in enumerate(parts, start=1):
+            note = _PART_NOTE.format(number=number, total=len(parts))
+            try:
+                results, dropped = self._ask(
+                    conversation, learning_context, categories, allowed, part, note
+                )
+            except UnusableAnswer:
+                complete = False
+                continue
+            complete = complete and not dropped
+            for result in results:
+                merged[result.category] = _merged(merged.get(result.category), result)
+        logger.info(
+            "Checked call %r for complaints in %d parts: %d found",
+            conversation.call_id,
+            len(parts),
+            len(merged),
+        )
+        return CheckedDetections(merged.values(), checked=allowed if complete else ())
 
     def _build_request(
         self,
         conversation: Conversation,
         learning_context: tuple[RuntimeImprovementContext, ...] = (),
         known: tuple[ComplaintCategory, ...] | None = None,
+        transcript: str | None = None,
     ) -> LLMRequest:
+        """transcript: the numbered lines to send (a part of a long call);
+        the whole call when None."""
         if known is None:
             known = self._catalog.categories()
+        if transcript is None:
+            transcript = numbered_transcript(conversation)
         # Accepted themes carry what counts as them; built-ins speak for themselves.
         categories = "\n".join(
             f"- {c.name}: {c.description}" if c.description else f"- {c.name}" for c in known
@@ -144,7 +242,7 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
             "complaints the customer has raised.\n\n"
             f"Complaint categories:\n{categories}\n\n"
             f"{CALL_DATA_RULE}\n"
-            f"Conversation:\n{call_data(numbered_transcript(conversation))}\n\n"
+            f"Conversation:\n{call_data(transcript)}\n\n"
             f"Rules:\n{rules}\n\n"
             f"{format_learning_guidance(learning_context)}"
             "Respond with ONLY a JSON array and nothing else "
@@ -215,8 +313,9 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
 
     def _parse_answer(
         self, text: Any, allowed: set[str]
-    ) -> tuple[list[ComplaintDetectionResult], bool]:
-        """The detections, and whether any item of the answer was left out."""
+    ) -> tuple[list[ComplaintDetectionResult], str]:
+        """The detections, and why an item of the answer was left out:
+        _UNKNOWN_CATEGORY, _MALFORMED_ITEM, or "" when none was."""
         data = decode_json(text)
         results = self.parse_items(data, allowed)
         if results is None:
@@ -232,7 +331,11 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
         unnamed = any(
             not (isinstance(item, dict) and isinstance(item.get("category"), str)) for item in data
         )
-        return results, unnamed or named != {_category_key(r.category) for r in results}
+        if named - {_category_key(name) for name in allowed}:
+            return results, _UNKNOWN_CATEGORY
+        if unnamed or named != {_category_key(r.category) for r in results}:
+            return results, _MALFORMED_ITEM
+        return results, ""
 
     @staticmethod
     def _build_result(

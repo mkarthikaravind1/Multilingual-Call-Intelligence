@@ -1,5 +1,5 @@
-# API server image. Python 3.12: the telephony audio path uses the stdlib
-# audioop module, which Python 3.13 removed.
+# API server image. Python 3.12, the version the tests run on (audioop and
+# passlib, which kept it off 3.13, are no longer used).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

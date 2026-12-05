@@ -1,23 +1,58 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../auth/useAuth'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
 import { AppShell } from '../shell/AppShell'
-import { DashboardPage } from '../pages/DashboardPage'
-import { LiveCallPage } from '../pages/LiveCallPage'
-import { PostCallAnalysisPage } from '../pages/PostCallAnalysisPage'
-import { AiImprovementCenterPage } from '../pages/AiImprovementCenterPage'
 import { LoginPage } from '../pages/LoginPage'
-import { AdministrationPage } from '../pages/AdministrationPage'
-import { EscalationsPage } from '../pages/EscalationsPage'
-import { ComplaintsPage } from '../pages/ComplaintsPage'
-import { PriceListPage } from '../pages/PriceListPage'
-import { ReportsPage } from '../pages/ReportsPage'
-import { LiveCallsPage } from '../pages/LiveCallsPage'
-import { AuditLogPage } from '../pages/AuditLogPage'
-import { AiLogPage } from '../pages/AiLogPage'
 import { isCallDetailsView } from '../features/live-call/liveCallMode'
+
+// Each page is downloaded the first time it is opened, so signing in does
+// not wait for every page of the app (the sign-in page itself comes at once).
+const DashboardPage = lazy(() =>
+  import('../pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+)
+const LiveCallPage = lazy(() =>
+  import('../pages/LiveCallPage').then((m) => ({ default: m.LiveCallPage })),
+)
+const PostCallAnalysisPage = lazy(() =>
+  import('../pages/PostCallAnalysisPage').then((m) => ({ default: m.PostCallAnalysisPage })),
+)
+const AiImprovementCenterPage = lazy(() =>
+  import('../pages/AiImprovementCenterPage').then((m) => ({
+    default: m.AiImprovementCenterPage,
+  })),
+)
+const AdministrationPage = lazy(() =>
+  import('../pages/AdministrationPage').then((m) => ({ default: m.AdministrationPage })),
+)
+const EscalationsPage = lazy(() =>
+  import('../pages/EscalationsPage').then((m) => ({ default: m.EscalationsPage })),
+)
+const ComplaintsPage = lazy(() =>
+  import('../pages/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })),
+)
+const PriceListPage = lazy(() =>
+  import('../pages/PriceListPage').then((m) => ({ default: m.PriceListPage })),
+)
+const ReportsPage = lazy(() =>
+  import('../pages/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+)
+const LiveCallsPage = lazy(() =>
+  import('../pages/LiveCallsPage').then((m) => ({ default: m.LiveCallsPage })),
+)
+const AuditLogPage = lazy(() =>
+  import('../pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })),
+)
+const AiLogPage = lazy(() => import('../pages/AiLogPage').then((m) => ({ default: m.AiLogPage })))
+
+function PageLoading() {
+  return (
+    <p className="page-loading" role="status">
+      Loading…
+    </p>
+  )
+}
 
 // "Call details" for a call opened from a list, "Live Call" otherwise.
 function LiveCallShell() {
@@ -89,6 +124,14 @@ function SupervisorOnly({ children }: { children: ReactNode }) {
 }
 
 export function AppRoutes() {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <AppRouteList />
+    </Suspense>
+  )
+}
+
+function AppRouteList() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

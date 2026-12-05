@@ -1,10 +1,10 @@
-import audioop
 import io
 import wave
 from dataclasses import dataclass
 from typing import Protocol
 
 from app.ai.asr.provider import ASRResult
+from app.services import pcm_audio
 
 
 class AudioCleaner(Protocol):
@@ -151,8 +151,8 @@ class TelephonyAudioBuffer:
         if not self._pause_bytes:
             return
         try:
-            loud = audioop.rms(audio, self._sample_width) >= self._silence_rms
-        except audioop.error:
+            loud = pcm_audio.rms(audio) >= self._silence_rms
+        except pcm_audio.PcmError:
             return  # odd-sized frame: leave the counters as they are
         if loud:
             if not self._chunk_has_speech:
@@ -241,7 +241,7 @@ class Downsampler:
             return pcm
         # Whole samples only: an odd byte cannot be half of one.
         pcm = pcm[: len(pcm) - len(pcm) % 2]
-        converted, self._states[track] = audioop.ratecv(
-            pcm, 2, 1, self.source_rate, self.rate, self._states.get(track)
+        converted, self._states[track] = pcm_audio.ratecv(
+            pcm, self.source_rate, self.rate, self._states.get(track)
         )
         return converted

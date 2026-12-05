@@ -591,6 +591,7 @@ def _settings(**values) -> Settings:
     # A metrics token is required in production; the tests below that are
     # about something else have one (see the test that leaves it out).
     values.setdefault("metrics_token", "m" * 40)
+    values.setdefault("call_retention_days", 365)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
 
 
@@ -734,3 +735,38 @@ def test_only_caddy_is_open_to_the_internet():
     caddyfile = (deploy / "caddy" / "Caddyfile").read_text(encoding="utf-8")
     assert "{$PUBLIC_DOMAIN}" in caddyfile and "reverse_proxy web:80" in caddyfile
     assert "{$GRAFANA_DOMAIN}" in caddyfile and "reverse_proxy grafana:3000" in caddyfile
+
+
+
+@pytest.mark.parametrize("days", [0, -1])
+def test_production_needs_a_call_retention_period(days):
+    settings = _settings(
+        app_env="production",
+        auth_secret_key="x" * 40,
+        database_url="postgresql+psycopg://u:p@db/app",
+        cors_allowed_origins="https://calls.example.com",
+        call_retention_days=days,
+    )
+    assert any("CALL_RETENTION_DAYS" in p for p in configuration_problems(settings))
+    with pytest.raises(UnsafeConfigurationError):
+        check_configuration(settings, logging.getLogger("test"))
+
+
+def test_no_retention_period_only_warns_outside_production(caplog):
+    with caplog.at_level(logging.WARNING):
+        check_configuration(
+            _settings(auth_secret_key="x" * 40, call_retention_days=0), logging.getLogger("test")
+        )
+    assert "CALL_RETENTION_DAYS" in caplog.text
+
+
+def test_the_production_example_sets_a_retention_period():
+    from pathlib import Path
+
+    example = Path(__file__).resolve().parents[2] / "deploy" / ".env.production.example"
+    values = dict(
+        line.split("=", 1)
+        for line in example.read_text(encoding="utf-8").splitlines()
+        if "=" in line and not line.startswith("#")
+    )
+    assert float(values["CALL_RETENTION_DAYS"]) > 0

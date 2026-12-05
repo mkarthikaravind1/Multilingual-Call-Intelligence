@@ -2,13 +2,17 @@
 
 Every request that changes something (POST, PUT, PATCH, DELETE) is
 recorded, except the few listed in NOT_RECORDED; so are the reads listed in
-RECORDED_READS. Nothing here reads a request's body or its query string:
+RECORDED_READS, and each person's first read of a call's transcript in a
+while (TRANSCRIPT_READS). Nothing here reads a request's body or its query string:
 an entry is made of who asked, the endpoint, the ids in its address and the
 status the request ended with.
 """
 
 import logging
+import threading
 import time
+from collections import OrderedDict
+from collections.abc import Callable
 from typing import Any
 
 from starlette.requests import Request
@@ -30,8 +34,6 @@ NOT_RECORDED = frozenset(
     {
         # A new access token for a user who is already signed in.
         "/auth/refresh",
-        # A single-use ticket to open the live view of a call.
-        "/calls/{call_id}/live-token",
         # Reads an uploaded price list and shows what saving it would do.
         "/price-list/preview",
     }
@@ -51,6 +53,23 @@ RECORDED_READS = frozenset(
         "/admin/ai-log/{entry_id}",
     }
 )
+
+# Requests that show what was said on a call: its transcript, the customer's
+# words behind its complaints, or a ticket to watch it live. Each person's
+# first one for a call is recorded, then none for TRANSCRIPT_READ_WINDOW
+# seconds (an open page asks again every few seconds). Refused ones are
+# always recorded.
+TRANSCRIPT_READS = frozenset(
+    {
+        "/calls/{call_id}",
+        "/calls/{call_id}/analysis",
+        "/calls/{call_id}/complaints",
+        "/calls/{call_id}/live-token",
+    }
+)
+TRANSCRIPT_READ_WINDOW = 30 * 60.0
+# Who read which call lately, kept for this many pairs at most.
+_MAX_REMEMBERED_READS = 10_000
 
 # Who made a request that carries no user: the telephony provider's webhooks.
 _TELEPHONY_PREFIX = "/telephony/"
@@ -80,10 +99,41 @@ def _notes(scope: Scope) -> dict[str, Any]:
     return scope.setdefault("state", {}).setdefault(_STATE_KEY, {})
 
 
+class _RecentReads:
+    """Which person read which call's transcript within the window."""
+
+    def __init__(self, window: float, clock: Callable[[], float] = time.monotonic) -> None:
+        self._window = window
+        self._clock = clock
+        self._seen: OrderedDict[tuple[str | None, str | None], float] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def first_in_window(self, user_id: str | None, call_id: str | None) -> bool:
+        """True (and remembered) when this read is to be recorded."""
+        now = self._clock()
+        key = (user_id, call_id)
+        with self._lock:
+            while self._seen and (
+                len(self._seen) > _MAX_REMEMBERED_READS
+                or next(iter(self._seen.values())) <= now - self._window
+            ):
+                self._seen.popitem(last=False)
+            if key in self._seen:
+                return False
+            self._seen[key] = now
+            return True
+
+
 class AuditMiddleware:
-    def __init__(self, app: ASGIApp, api_prefix: str = "") -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        api_prefix: str = "",
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.app = app
         self._api_prefix = api_prefix
+        self._transcript_reads = _RecentReads(TRANSCRIPT_READ_WINDOW, clock)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -119,7 +169,12 @@ class AuditMiddleware:
         method = scope.get("method", "")
         if declared in NOT_RECORDED:
             return
-        if method not in _CHANGING_METHODS and declared not in RECORDED_READS:
+        transcript_read = declared in TRANSCRIPT_READS
+        if (
+            method not in _CHANGING_METHODS
+            and declared not in RECORDED_READS
+            and not transcript_read
+        ):
             return
 
         notes = scope.get("state", {}).get(_STATE_KEY, {})
@@ -127,8 +182,18 @@ class AuditMiddleware:
         if user_id is None and declared.startswith(_TELEPHONY_PREFIX):
             role = TELEPHONY_ROLE
         params = dict(scope.get("path_params") or {})
+        if (
+            transcript_read
+            and 200 <= status_code < 300
+            and not self._transcript_reads.first_in_window(
+                user_id, str(params.get("call_id", ""))
+            )
+        ):
+            return
         target_type, target_id = notes.get("target") or _target(params)
         detail = dict(notes.get("detail") or {})
+        if transcript_read:
+            detail["read"] = "transcript"
         if len(params) > 1:
             detail.update({name: str(value) for name, value in params.items()})
         client = scope.get("client")

@@ -246,6 +246,13 @@ VOICE_TONES = REGISTRY.register(
         ("cue",),
     )
 )
+LIVE_CHUNK_SPLITS = REGISTRY.register(
+    Counter(
+        "live_chunk_splits_total",
+        "Mixed-audio chunks transcribed in parts because the speaker changed, by number of parts.",
+        ("parts",),
+    )
+)
 POST_CALL_REPAIRS = REGISTRY.register(
     Counter(
         "post_call_repairs_total",

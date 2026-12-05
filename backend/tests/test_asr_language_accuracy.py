@@ -397,3 +397,99 @@ def test_completed_call_transcript_can_be_replaced():
     assert call.status == ConversationStatus.COMPLETED
     with pytest.raises(ValueError):
         call.replace_transcript(tuple(reversed(revised)))
+
+
+# ---- After a restart, the saved recording is used (L8) ----
+
+
+def _two_track_recording() -> CallRecording:
+    recording = CallRecording(sample_rate=RATE, max_seconds=600)
+    recording.append("inbound", _tone(3))
+    recording.append("outbound", _silence(5) + _tone(3))
+    return recording
+
+
+def _archived_service(asr, store, archived):
+    return PostCallRetranscriptionService(
+        asr, TextLanguage(), store, window_seconds=25.0, workers=2, archived=archived
+    )
+
+
+def test_a_call_not_held_in_memory_is_transcribed_from_its_saved_recording():
+    asked: list[str] = []
+
+    def archived(call_id):
+        asked.append(call_id)
+        return _two_track_recording()
+
+    call = _completed_call(_live(SpeakerRole.CUSTOMER, 0.0), _live(SpeakerRole.ICR, 5.0))
+    utterances = _archived_service(WindowASR(), CallRecordingStore(), archived).retranscribe(call)
+
+    assert asked == ["call-1"]
+    assert utterances is not None
+    assert {u.speaker_role for u in utterances} == {SpeakerRole.CUSTOMER, SpeakerRole.ICR}
+
+
+def test_a_call_held_in_memory_in_parts_is_not_read_from_the_saved_recording():
+    store = CallRecordingStore()
+    store.put("call-1", _two_track_recording())
+    store.put("call-1", _two_track_recording())  # the stream reconnected
+
+    def archived(call_id):
+        raise AssertionError("must not be read")
+
+    call = _completed_call(_live(SpeakerRole.CUSTOMER, 0.0))
+    assert _archived_service(WindowASR(), store, archived).retranscribe(call) is None
+
+
+@pytest.mark.parametrize("archived", [lambda c: None, lambda c: 1 / 0])
+def test_no_saved_recording_or_one_that_fails_keeps_the_live_transcript(archived):
+    call = _completed_call(_live(SpeakerRole.CUSTOMER, 0.0))
+    assert _archived_service(WindowASR(), CallRecordingStore(), archived).retranscribe(call) is None
+
+
+def test_a_saved_recording_shorter_than_the_transcript_is_not_used():
+    asr = WindowASR()
+    call = _completed_call(_live(SpeakerRole.CUSTOMER, 0.0), _live(SpeakerRole.ICR, 20.0))
+    service = _archived_service(asr, CallRecordingStore(), lambda c: _two_track_recording())
+    assert service.retranscribe(call) is None
+    assert asr.calls == []
+
+
+def test_the_archive_reads_back_both_tracks_without_logging_a_listen(tmp_path):
+    from app.services.recording_archive import (
+        InMemoryRecordingRepository,
+        RecordingArchive,
+        generate_key,
+        parse_key,
+    )
+
+    repository = InMemoryRecordingRepository()
+    archive = RecordingArchive(repository, tmp_path, parse_key(generate_key()))
+    recording = _two_track_recording()
+    archive.save("call-1", recording)
+
+    loaded = archive.load_for_processing("call-1")
+
+    assert loaded is not None
+    length = max(len(recording.tracks["inbound"]), len(recording.tracks["outbound"]))
+    assert bytes(loaded.tracks["inbound"]) == bytes(recording.tracks["inbound"]).ljust(length, b"\0")
+    assert bytes(loaded.tracks["outbound"]) == bytes(recording.tracks["outbound"])
+    assert loaded.sample_rate == RATE and not loaded.truncated
+    assert archive.plays("call-1") == ()
+    assert archive.load_for_processing("missing") is None
+
+
+def test_the_archive_does_not_offer_a_mixed_recording_for_processing(tmp_path):
+    from app.services.recording_archive import (
+        InMemoryRecordingRepository,
+        RecordingArchive,
+        generate_key,
+        parse_key,
+    )
+
+    archive = RecordingArchive(InMemoryRecordingRepository(), tmp_path, parse_key(generate_key()))
+    mixed = CallRecording(sample_rate=RATE, max_seconds=600)
+    mixed.append(None, _tone(2))
+    archive.save("call-1", mixed)
+    assert archive.load_for_processing("call-1") is None

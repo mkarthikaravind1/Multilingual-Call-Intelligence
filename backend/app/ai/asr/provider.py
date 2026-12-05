@@ -16,11 +16,6 @@ class ASRResult:
     start_time: float
     end_time: float
     confidence: float | None = None
-    transcript: str
-    detected_language: str
-    start_time: float
-    end_time: float
-    confidence: float | None = None
     timed_text: tuple[TimedText, ...] = ()
 
 class NoSpeechDetected(Exception):

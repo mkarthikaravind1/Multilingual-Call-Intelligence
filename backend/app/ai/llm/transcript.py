@@ -35,6 +35,42 @@ _VOICE_TAGGED_ROLES = frozenset({SpeakerRole.CUSTOMER, SpeakerRole.UNKNOWN})
 _VOICE_TAGGED_CUES = frozenset({VoiceCue.RAISED, VoiceCue.AGITATED})
 
 
+# Lines a part of a long call shares with the part before it, so a
+# complaint raised across the cut is seen whole in one of them.
+_PART_OVERLAP_LINES = 8
+
+
+def _numbered_lines(conversation: Conversation) -> list[str]:
+    return [
+        f"[{number}] {u.speaker_role.value}: {u.transcript.strip()}"
+        for number, u in enumerate(conversation.utterances, start=1)
+    ]
+
+
+def transcript_parts(
+    conversation: Conversation,
+    max_chars: int = MAX_PROMPT_TRANSCRIPT_CHARS,
+    overlap_lines: int = _PART_OVERLAP_LINES,
+) -> list[str]:
+    """The numbered transcript cut into parts of at most about max_chars
+    (whole lines, numbered as in the whole call), each starting with the
+    last overlap_lines lines of the one before. One part when it fits."""
+    lines = _numbered_lines(conversation)
+    parts: list[str] = []
+    start = 0
+    while start < len(lines):
+        end, used = start, 0
+        while end < len(lines) and (end == start or used + len(lines[end]) + 1 <= max_chars):
+            used += len(lines[end]) + 1
+            end += 1
+        parts.append("\n".join(lines[start:end]))
+        if end >= len(lines):
+            break
+        # Step back for the overlap, but always move on by at least a line.
+        start = max(end - overlap_lines, start + 1)
+    return parts
+
+
 def numbered_transcript(conversation: Conversation, *, voice_hints: bool = False) -> str:
     """Every line with its number (1 is the call's first line), so an
     answer can name lines without repeating them. A long call keeps its
@@ -52,10 +88,7 @@ def numbered_transcript(conversation: Conversation, *, voice_hints: bool = False
 
 def fits_whole(conversation: Conversation) -> bool:
     """Whether numbered_transcript() holds every line of the call."""
-    size = sum(
-        len(f"[{number}] {u.speaker_role.value}: {u.transcript.strip()}") + 1
-        for number, u in enumerate(conversation.utterances, start=1)
-    )
+    size = sum(len(line) + 1 for line in _numbered_lines(conversation))
     return size - 1 <= MAX_PROMPT_TRANSCRIPT_CHARS
 
 

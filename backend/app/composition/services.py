@@ -390,4 +390,5 @@ def build_audio_processing_pipeline(
             unlock_after=(settings or Settings()).asr_language_unlock_after,
         ),
         voice_tone=(settings or Settings()).voice_tone_enabled,
+        split_min_turn_seconds=(settings or Settings()).live_split_min_turn_seconds,
     )

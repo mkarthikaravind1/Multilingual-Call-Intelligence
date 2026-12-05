@@ -1,6 +1,7 @@
-import audioop
 import base64
 import binascii
+
+from app.services import pcm_audio
 
 MULAW = "mulaw"
 L16 = "l16"
@@ -50,9 +51,4 @@ def decode_media_payload(payload_b64: str, encoding: str = MULAW) -> bytes:
             raise PlivoAudioDecodingError("L16 media payload has an odd number of bytes.")
         return raw
 
-    try:
-        return audioop.ulaw2lin(raw, 2)
-    except audioop.error as exc:
-        raise PlivoAudioDecodingError(
-            "media payload could not be decoded as mu-law audio."
-        ) from exc
+    return pcm_audio.ulaw_to_pcm16(raw)

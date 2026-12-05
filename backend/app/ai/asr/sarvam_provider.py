@@ -1,5 +1,7 @@
+import io
 import math
 import logging
+import wave
 import time
 from collections.abc import Callable
 from typing import Any
@@ -77,7 +79,9 @@ class SarvamASRProvider(ASRProvider):
             raise SarvamASRError("audio must not be empty.")
         if language_hint is not None and language_hint not in SUPPORTED_LANGUAGES:
             raise SarvamASRError(f"Unsupported language hint {language_hint!r}.")
-        return self._to_result(self._post(audio, language_hint), language_hint)
+        return self._to_result(
+            self._post(audio, language_hint), language_hint, _wav_seconds(audio)
+        )
 
     def _post(self, audio: bytes, language_hint: str | None = None) -> Any:
         attempt = 0
@@ -141,7 +145,9 @@ class SarvamASRProvider(ASRProvider):
             raise SarvamASRError("Sarvam returned a non-JSON response.") from exc
 
     @staticmethod
-    def _to_result(payload: Any, language_hint: str | None = None) -> ASRResult:
+    def _to_result(
+        payload: Any, language_hint: str | None = None, audio_seconds: float | None = None
+    ) -> ASRResult:
         if not isinstance(payload, dict):
             raise SarvamASRError("Sarvam response is not a JSON object.")
 
@@ -150,6 +156,17 @@ class SarvamASRProvider(ASRProvider):
             raise SarvamNoSpeechError("Sarvam response has no transcript.")
 
         timestamps = payload.get("timestamps")
+        if _has_no_timestamps(timestamps) and audio_seconds is not None:
+            # Text without times: the words are kept, spread over the whole
+            # clip, rather than lost.
+            logger.warning("Sarvam sent text without timestamps; using the clip's length")
+            return ASRResult(
+                transcript=transcript,
+                detected_language=_map_language(payload.get("language_code"), language_hint),
+                start_time=0.0,
+                end_time=audio_seconds,
+                confidence=None,
+            )
         start_time, end_time = _extract_time_range(timestamps)
         return ASRResult(
             transcript=transcript,
@@ -173,6 +190,25 @@ def _map_language(code: Any, language_hint: str | None = None) -> str:
     raise SarvamUnsupportedLanguageError(
         f"Sarvam returned unsupported language {code[:20]!r}."
     )
+
+
+def _has_no_timestamps(timestamps: Any) -> bool:
+    """Timestamps left out altogether (not malformed ones)."""
+    if timestamps is None:
+        return True
+    return isinstance(timestamps, dict) and not timestamps.get("start_time_seconds") and not (
+        timestamps.get("end_time_seconds")
+    )
+
+
+def _wav_seconds(audio: bytes) -> float | None:
+    """The length of a WAV clip; None when the audio is not WAV."""
+    try:
+        with wave.open(io.BytesIO(audio), "rb") as clip:
+            rate = clip.getframerate()
+            return clip.getnframes() / rate if rate > 0 else None
+    except (wave.Error, EOFError):
+        return None
 
 
 def _extract_time_range(timestamps: Any) -> tuple[float, float]:

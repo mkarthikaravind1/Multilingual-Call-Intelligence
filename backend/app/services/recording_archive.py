@@ -408,6 +408,39 @@ class RecordingArchive:
         logger.info("Recording of call %r read by user %r", call_id, user_id)
         return wav
 
+    def load_for_processing(self, call_id: str) -> CallRecording | None:
+        """The call's two tracks as recorded, for transcribing the call again
+        when the copy kept in memory is gone (the server restarted, or
+        another instance served the call). Not a listen: nothing is logged
+        as played. None when there is no readable two-track recording: one
+        mixed track cannot be lined up with its live transcript after a
+        reconnect (see CallRecordingStore), so it is not used."""
+        stored = self._repository.get(call_id)
+        if stored is None or not stored.is_available or stored.channels != 2:
+            return None
+        try:
+            encrypted = (self._directory / stored.file_name).read_bytes()
+            wav = self._cipher.decrypt(
+                encrypted[:_NONCE_BYTES], encrypted[_NONCE_BYTES:], call_id.encode()
+            )
+            with wave.open(io.BytesIO(wav), "rb") as audio:
+                if audio.getnchannels() != 2 or audio.getsampwidth() != 2:
+                    return None
+                rate = audio.getframerate()
+                frames = audio.readframes(audio.getnframes())
+        except (OSError, InvalidTag, wave.Error, EOFError):
+            logger.exception("The recording of call %r cannot be read for processing", call_id)
+            return None
+        left, right = bytearray(len(frames) // 2), bytearray(len(frames) // 2)
+        left[0::2], left[1::2] = frames[0::4], frames[1::4]
+        right[0::2], right[1::2] = frames[2::4], frames[3::4]
+        seconds = len(left) / (2 * rate) if rate else 0.0
+        return CallRecording(
+            sample_rate=rate,
+            max_seconds=seconds + 1.0,
+            tracks=dict(zip(_TRACK_ORDER, (left, right))),
+        )
+
     def plays(self, call_id: str) -> tuple[RecordingPlay, ...]:
         return self._repository.list_plays(call_id)
 

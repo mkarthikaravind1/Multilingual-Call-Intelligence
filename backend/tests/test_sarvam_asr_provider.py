@@ -461,3 +461,36 @@ def test_retrying_is_on_once_by_default():
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     assert settings.sarvam_retry_attempts == 1
     assert settings.sarvam_retry_delay_seconds == 1.0
+
+
+def _wav_clip(seconds: float, rate: int = 16_000) -> bytes:
+    import io
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as clip:
+        clip.setnchannels(1)
+        clip.setsampwidth(2)
+        clip.setframerate(rate)
+        clip.writeframes(b"\x00\x00" * int(seconds * rate))
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [_without("timestamps"), _payload(timestamps=None), _payload(timestamps=_timestamps([], []))],
+    ids=["missing", "null", "empty"],
+)
+def test_text_without_timestamps_is_kept_over_the_whole_clip(body):
+    result = _provider(_respond_with(body)).transcribe(_wav_clip(3.5))
+
+    assert result.transcript == "வணக்கம் சார்"
+    assert result.detected_language == "ta"
+    assert (result.start_time, result.end_time) == (0.0, 3.5)
+    assert result.timed_text == ()
+
+
+def test_malformed_timestamps_are_still_refused_for_a_wav_clip():
+    body = _payload(timestamps=_timestamps([2.0], [1.0]))
+    with pytest.raises(SarvamASRError):
+        _provider(_respond_with(body)).transcribe(_wav_clip(3.0))

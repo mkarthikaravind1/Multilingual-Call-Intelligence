@@ -1,4 +1,3 @@
-import audioop
 import io
 import logging
 import wave
@@ -18,7 +17,8 @@ from app.ai.language.provider import LanguageIdentificationProvider
 from app.domain.conversation import Conversation
 from app.domain.customer_language import main_indic_language
 from app.domain.utterance import SpeakerRole, Utterance
-from app.services.call_recording_store import CallRecordingStore
+from app.services import pcm_audio
+from app.services.call_recording_store import CallRecording, CallRecordingStore
 from app.telephony.provider import track_roles
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,7 @@ class PostCallRetranscriptionService:
         silence_rms: int = 350,
         id_factory: Callable[[], str] = lambda: str(uuid4()),
         clean: Callable[[bytes, int], bytes] | None = None,
+        archived: Callable[[str], CallRecording | None] | None = None,
     ) -> None:
         if window_seconds <= 1:
             raise ValueError("window_seconds must be more than 1 second.")
@@ -73,9 +74,12 @@ class PostCallRetranscriptionService:
         # Cleans each recorded track as the live audio was (the recording
         # itself is kept as it came in); None: transcribed as recorded.
         self._clean = clean
+        # The saved (encrypted) recording of a call, for when the copy in
+        # memory is gone; None: only the copy in memory is used.
+        self._archived = archived
 
     def retranscribe(self, conversation: Conversation) -> tuple[Utterance, ...] | None:
-        recording = self._recording_store.take(conversation.call_id)
+        recording = self._recording_of(conversation)
         if recording is None:
             return None
         if recording.truncated:
@@ -126,6 +130,32 @@ class PostCallRetranscriptionService:
             len(live),
         )
         return tuple(utterances)
+
+    def _recording_of(self, conversation: Conversation) -> CallRecording | None:
+        """The call's recording: the copy kept in memory, else (after a
+        restart, or when another instance served the call) the saved one."""
+        call_id = conversation.call_id
+        held, recording = self._recording_store.take_entry(call_id)
+        if held or self._archived is None:
+            return recording
+        try:
+            recording = self._archived(call_id)
+        except Exception:
+            logger.exception("Could not read the saved recording of call %r", call_id)
+            return None
+        if recording is None:
+            return None
+        # A saved recording cut at its length limit holds less than the
+        # live transcript: transcribing it again would lose speech.
+        heard_until = max((u.end_time for u in conversation.utterances), default=0.0)
+        if max(recording.duration(t) for t in recording.tracks) + 1.0 < heard_until:
+            logger.info(
+                "The saved recording of call %r is shorter than its transcript; keeping the live one",
+                call_id,
+            )
+            return None
+        logger.info("Transcribing call %r again from its saved recording", call_id)
+        return recording
 
     def _language_hint(
         self, utterances: tuple[Utterance, ...], role: SpeakerRole | None
@@ -202,7 +232,7 @@ def _speech_windows(
     if frame_bytes <= 0 or not pcm:
         return []
     loud = [
-        audioop.rms(pcm[i : i + frame_bytes], 2) >= silence_rms
+        pcm_audio.rms(pcm[i : i + frame_bytes]) >= silence_rms
         for i in range(0, len(pcm) - len(pcm) % 2, frame_bytes)
     ]
     max_frames = max(1, int(window_seconds / _FRAME_SECONDS))

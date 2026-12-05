@@ -428,8 +428,12 @@ def build_api_services(
     language_provider = _optional(
         lambda: create_language_provider(settings), "Language provider is not available"
     )
+    # Built first: re-transcription reads a saved recording when the
+    # in-memory one is gone (a restart, or another instance took the call).
+    recording_repository = recording_repository or InMemoryRecordingRepository()
+    recording_archive = _build_recording_archive(settings, recording_repository)
     call_recording_store, transcript_reviser = _build_retranscription(
-        settings, asr_provider, language_provider
+        settings, asr_provider, language_provider, recording_archive
     )
 
     # --- The call workflow ---
@@ -441,8 +445,6 @@ def build_api_services(
         evidence_repository=evidence_repository,
     )
     # --- Recordings, telephony, and what each call's screen shows of them ---
-    recording_repository = recording_repository or InMemoryRecordingRepository()
-    recording_archive = _build_recording_archive(settings, recording_repository)
     # Loads the slow speech models in the background once the server starts.
     model_warm_up = ModelWarmUp(lambda: warm_up_diarization(settings))
     # --- Copies off the server, the recording check and database backups ---
@@ -790,7 +792,10 @@ def _build_emerging_complaint_service(
 
 
 def _build_retranscription(
-    settings: Settings, asr_provider, language_provider
+    settings: Settings,
+    asr_provider,
+    language_provider,
+    recording_archive: "RecordingArchive | None" = None,
 ) -> tuple[CallRecordingStore | None, Callable | None]:
     """Post-call re-transcription from the call's recorded audio: where the
     recordings are kept, and what turns one into a better transcript. Both
@@ -812,6 +817,7 @@ def _build_retranscription(
         window_seconds=settings.post_call_retranscription_window_seconds,
         workers=settings.post_call_retranscription_workers,
         silence_rms=settings.plivo_stream_silence_rms,
+        archived=None if recording_archive is None else recording_archive.load_for_processing,
         clean=(
             partial(
                 clean_recording,

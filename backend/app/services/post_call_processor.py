@@ -3,6 +3,7 @@ import logging
 import time
 from typing import Callable, TypeVar
 
+from app.ai.complaint.provider import line_categories
 from app.ai.llm.client import rate_limit_in
 from app.ai.sentiment.provider import SentimentResult, keeping_earlier
 from app.ai.summary.provider import PostCallSummaryRequest
@@ -256,11 +257,15 @@ class PostCallProcessor:
             coverage = ConversationCoverage(call_id=conversation.call_id)
 
         analysis = self._analysis_service.analyze(conversation, coverage, live=False)
-        self._settle_complaints(conversation, analysis)
+        settled = self._settle_complaints(conversation, analysis)
         self._coverage_repository.save(analysis.coverage)
         # The final word on each line: its tone and what it raises.
         tones = getattr(analysis.sentiment, "lines", ())
         categories = getattr(analysis, "line_categories", None)
+        if settled is not None:
+            # Both answers together: a complaint only the second one kept
+            # still tags the lines that raise it.
+            categories = line_categories(conversation, settled) or categories
         if tones or categories:
             best_effort(
                 "Storing what the lines say", conversation.call_id,
@@ -271,11 +276,12 @@ class PostCallProcessor:
 
     def _settle_complaints(
         self, conversation: Conversation, analysis: ConversationAnalysisResult
-    ) -> None:
+    ) -> list | None:
         """Complaints a live analysis reported but the final one rejects
         are removed, unless a person acted on them (see settle_coverage). A
         second answer has to agree; it is asked for only when the first
-        would change something."""
+        would change something. Returns both answers merged when the second
+        was asked for, else None."""
         detections = getattr(analysis, "detections", ())
         if not getattr(detections, "checked", ()):
             return
@@ -307,6 +313,7 @@ class PostCallProcessor:
                 "Settling the complaints", call_id,
                 self._complaint_lifecycle_service.settle, coverage, removed,
             )
+        return detections
 
     def _close_out_complaints(self, call_id: str, coverage: ConversationCoverage) -> None:
         """Final complaint states, the customer link, open complaints
