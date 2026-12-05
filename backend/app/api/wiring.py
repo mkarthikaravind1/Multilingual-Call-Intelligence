@@ -527,6 +527,14 @@ def build_api_services(
                 call_id, ()
             )
         ),
+        # A complaint the executive worked on is not removed after the call.
+        accepted_question_categories=lambda call_id: frozenset(
+            outcome.target_category
+            for outcome in question_outcome_repository.list_for_calls([call_id]).get(
+                call_id, ()
+            )
+            if outcome.outcome.value == "accepted" and outcome.target_category
+        ),
         indicators=call_indicators,
     )
 

@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import logging
 import re
@@ -105,7 +106,8 @@ class LLMPostCallSummaryProvider(SummaryGenerationProvider):
             "Respond with ONLY a single JSON object (no markdown, no commentary) "
             "with exactly these keys:\n"
             '- "overall_summary": string\n'
-            '- "complaints": array of objects, each with "category" '
+            '- "complaints": array with one object per detected complaint category '
+            "(none for a category that was not detected), each with \"category\" "
             f"(one of: {allowed_categories}), \"description\" (string), "
             f'"status" (one of: {allowed_statuses}), "evidence" (string), '
             'and optional "confidence" (number 0-1)\n'
@@ -216,6 +218,7 @@ class LLMPostCallSummaryProvider(SummaryGenerationProvider):
         )
         if complaints is None:
             return None
+        complaints = _aligned(complaints, request.complaint_coverages, request.call_id)
 
         unresolved_issues = _as_str_list(payload["unresolved_issues"])
         actions_promised = _as_str_list(payload["actions_promised"])
@@ -308,6 +311,51 @@ def _text_field(value: object) -> str:
     sms_next_step): left empty when it carries what a text must not."""
     text = _short_field(value)
     return "" if _NOT_FOR_A_TEXT.search(text) else text
+
+
+def _aligned(
+    complaints: tuple[ComplaintSummary, ...],
+    coverages: tuple,
+    call_id: str,
+) -> tuple[ComplaintSummary, ...]:
+    """The summary's complaints as the complaint check found them: one per
+    category, only the categories it detected, each with the status it
+    recorded. The model may list a category twice, name one the check
+    rejected, or give its own status; the page then showed the same
+    complaint twice, or as resolved beside a record that says detected."""
+    recorded = {
+        coverage.category: coverage.status
+        for coverage in coverages
+        if coverage.status != ComplaintCoverageStatus.NOT_RAISED
+    }
+    merged: dict[str, ComplaintSummary] = {}
+    for complaint in complaints:
+        status = recorded.get(complaint.category)
+        if status is None:
+            logger.info(
+                "Leaving the summary's %r out of call %s: the complaint check did not find it",
+                complaint.category,
+                call_id,
+            )
+            continue
+        complaint = dataclasses.replace(complaint, status=status)
+        known = merged.get(complaint.category)
+        merged[complaint.category] = complaint if known is None else _joined(known, complaint)
+    return tuple(merged.values())
+
+
+def _joined(first: ComplaintSummary, again: ComplaintSummary) -> ComplaintSummary:
+    """One entry for a category the summary lists twice: both descriptions,
+    the evidence of the more confident one."""
+    best = again if (again.confidence or 0.0) > (first.confidence or 0.0) else first
+    descriptions = list(dict.fromkeys((first.description.strip(), again.description.strip())))
+    confidences = [c for c in (first.confidence, again.confidence) if c is not None]
+    return dataclasses.replace(
+        first,
+        description=" ".join(descriptions),
+        evidence=best.evidence,
+        confidence=max(confidences) if confidences else None,
+    )
 
 
 def _allowed_categories(request: PostCallSummaryRequest) -> frozenset[str]:

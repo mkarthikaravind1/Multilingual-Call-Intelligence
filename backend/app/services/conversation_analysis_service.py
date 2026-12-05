@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.ai.complaint.provider import UtteranceCategories, line_categories
@@ -25,6 +25,9 @@ class ConversationAnalysisResult:
     # decoded from its answer (see NextQuestionService.drafted_questions);
     # None when it wrote none, and they are asked for on their own.
     question_answer: Any = None
+    # What complaint detection found, for settling the final coverage (see
+    # settle_coverage); empty for a combined live analysis.
+    detections: list = field(default_factory=list)
 
 
 class ConversationAnalysisService:
@@ -69,7 +72,12 @@ class ConversationAnalysisService:
             coverage=updated_coverage,
             sentiment=sentiment,
             line_categories=line_categories(conversation, detections),
+            detections=detections,
         )
+
+    def detect_complaints_again(self, conversation: Conversation) -> list:
+        """A second opinion on the call's complaints; nothing is recorded."""
+        return self._complaint_service.detect_again(conversation)
 
     def _analyze_together(
         self,

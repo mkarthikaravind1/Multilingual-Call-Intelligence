@@ -166,14 +166,23 @@ def _telephony_problems(settings: Settings) -> list[str]:
     return _plivo_problems(settings)
 
 
+def auth_secret_problem(settings: Settings) -> str | None:
+    secret = settings.auth_secret_key.strip()
+    if (
+        secret in _UNSET
+        or len(secret) < MIN_SECRET_LENGTH
+        or secret.lower().startswith(PLACEHOLDER_PREFIX)
+    ):
+        return f"AUTH_SECRET_KEY must be a random value of at least {MIN_SECRET_LENGTH} characters."
+    return None
+
+
 def configuration_problems(settings: Settings) -> list[str]:
     problems: list[str] = []
 
-    secret = settings.auth_secret_key.strip()
-    if secret in _UNSET or len(secret) < MIN_SECRET_LENGTH:
-        problems.append(
-            f"AUTH_SECRET_KEY must be a random value of at least {MIN_SECRET_LENGTH} characters."
-        )
+    secret_problem = auth_secret_problem(settings)
+    if secret_problem:
+        problems.append(secret_problem)
     if settings.database_url.strip() in _UNSET:
         problems.append("DATABASE_URL is not configured.")
 
@@ -275,6 +284,14 @@ def configuration_problems(settings: Settings) -> list[str]:
 
 
 def check_configuration(settings: Settings, logger) -> None:
+    # Whoever knows the sign-in secret can make an admin token, so no copy
+    # starts without a real one, whatever APP_ENV says.
+    secret_problem = auth_secret_problem(settings)
+    if secret_problem:
+        raise UnsafeConfigurationError(
+            "Refusing to start: " + secret_problem
+            + " Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
     problems = configuration_problems(settings)
     if not problems:
         return

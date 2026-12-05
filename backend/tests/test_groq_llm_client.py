@@ -63,3 +63,37 @@ def test_no_real_network_call_is_made(mock_groq):
 
     mock_groq.assert_called_once()
     mock_instance.chat.completions.create.assert_called_once()
+
+@pytest.mark.parametrize("temperature", [0.2, 0.0])
+@patch("app.ai.llm.groq_client.Groq")
+def test_the_configured_temperature_is_sent(mock_groq, temperature, monkeypatch):
+    from app.ai.llm import groq_client
+
+    monkeypatch.setattr(groq_client.settings, "groq_temperature", temperature)
+    mock_instance = mock_groq.return_value
+    mock_instance.chat.completions.create.return_value = _mock_groq_response("ok")
+
+    GroqLLMClient(model="test-model").complete(LLMRequest(prompt="question"))
+
+    _, kwargs = mock_instance.chat.completions.create.call_args
+    assert kwargs["temperature"] == temperature
+
+
+@patch("app.ai.llm.groq_client.Groq")
+def test_no_temperature_leaves_groqs_default(mock_groq, monkeypatch):
+    from app.ai.llm import groq_client
+
+    monkeypatch.setattr(groq_client.settings, "groq_temperature", None)
+    mock_instance = mock_groq.return_value
+    mock_instance.chat.completions.create.return_value = _mock_groq_response("ok")
+
+    GroqLLMClient(model="test-model").complete(LLMRequest(prompt="question"))
+
+    _, kwargs = mock_instance.chat.completions.create.call_args
+    assert "temperature" not in kwargs
+
+
+def test_the_default_temperature_is_low():
+    from app.core.config import Settings
+
+    assert Settings(_env_file=None).groq_temperature == 0.2

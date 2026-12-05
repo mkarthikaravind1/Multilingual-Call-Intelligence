@@ -39,6 +39,11 @@ class ComplaintLifecycleRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def delete(self, complaint_id: str) -> None:
+        """Remove the complaint and its history; nothing if it is not there."""
+        raise NotImplementedError
+
+    @abstractmethod
     def list_events(
         self, complaint_ids: Iterable[str]
     ) -> dict[str, tuple[ComplaintLifecycleEvent, ...]]:
@@ -75,6 +80,11 @@ class InMemoryComplaintLifecycleRepository(ComplaintLifecycleRepository):
     def add_event(self, event: ComplaintLifecycleEvent) -> None:
         with self._lock:
             self._events.setdefault(event.complaint_id, []).append(event)
+
+    def delete(self, complaint_id: str) -> None:
+        with self._lock:
+            self._records.pop(complaint_id, None)
+            self._events.pop(complaint_id, None)
 
     def list_events(
         self, complaint_ids: Iterable[str]

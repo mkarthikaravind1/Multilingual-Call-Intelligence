@@ -639,8 +639,26 @@ def test_safe_production_configuration_passes_and_development_only_warns(caplog)
     check_configuration(safe, logging.getLogger("test"))
 
     with caplog.at_level(logging.WARNING):
-        check_configuration(_settings(auth_secret_key="short"), logging.getLogger("test"))
-    assert "AUTH_SECRET_KEY" in caplog.text
+        check_configuration(
+            _settings(auth_secret_key="x" * 40, cors_allowed_origins="*"),
+            logging.getLogger("test"),
+        )
+    assert "CORS_ALLOWED_ORIGINS" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "secret",
+    ["", "not_configured", "change-me-in-development", "short", "replace-with-at-least-32-random-characters"],
+)
+@pytest.mark.parametrize("app_env", ["development", "production"])
+def test_a_weak_sign_in_secret_stops_startup_in_every_mode(secret, app_env):
+    with pytest.raises(UnsafeConfigurationError) as exc_info:
+        check_configuration(
+            _settings(app_env=app_env, auth_secret_key=secret), logging.getLogger("test")
+        )
+    assert "AUTH_SECRET_KEY" in str(exc_info.value)
+    if secret:
+        assert secret not in str(exc_info.value)
 
 
 def test_example_placeholders_are_refused_in_production():
@@ -662,8 +680,9 @@ def test_example_placeholders_are_refused_in_production():
         cors_allowed_origins="https://calls.example.com",
     )
 
-    (problem,) = configuration_problems(unedited)
-    assert "AUTH_SECRET_KEY" in problem and "GROQ_API_KEY" in problem
+    secret_problem, placeholder_problem = configuration_problems(unedited)
+    assert secret_problem.startswith("AUTH_SECRET_KEY must be")
+    assert "AUTH_SECRET_KEY" in placeholder_problem and "GROQ_API_KEY" in placeholder_problem
 
 
 def test_production_needs_https_addresses():

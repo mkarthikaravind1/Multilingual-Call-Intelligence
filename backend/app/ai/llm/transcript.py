@@ -50,6 +50,15 @@ def numbered_transcript(conversation: Conversation, *, voice_hints: bool = False
     )
 
 
+def fits_whole(conversation: Conversation) -> bool:
+    """Whether numbered_transcript() holds every line of the call."""
+    size = sum(
+        len(f"[{number}] {u.speaker_role.value}: {u.transcript.strip()}") + 1
+        for number, u in enumerate(conversation.utterances, start=1)
+    )
+    return size - 1 <= MAX_PROMPT_TRANSCRIPT_CHARS
+
+
 def voice_tag(utterance: Utterance) -> str:
     tone = utterance.voice_tone
     if (

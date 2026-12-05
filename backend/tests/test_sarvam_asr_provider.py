@@ -26,6 +26,8 @@ def _settings(**overrides) -> Settings:
         "sarvam_stt_mode": "codemix",
         "sarvam_timeout_seconds": 5.0,
         "sarvam_input_audio_codec": None,
+        "sarvam_retry_attempts": 0,
+        "sarvam_retry_delay_seconds": 0.0,
     }
     values.update(overrides)
     return Settings.model_construct(**values)
@@ -373,3 +375,89 @@ def test_blank_words_are_skipped():
     result = _provider(_respond_with(_timed_payload(["a", "  "]))).transcribe(AUDIO)
 
     assert [item.text for item in result.timed_text] == ["a"]
+
+def _failing_then(first, then=None):
+    """A handler that answers with `first` (a status or an exception) on the
+    first request and with a good transcript afterwards."""
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            if isinstance(first, Exception):
+                raise first
+            return httpx.Response(first, json={"error": "busy"})
+        return httpx.Response(200, json=then or _payload())
+
+    return handler, calls
+
+
+def _retrying_provider(handler, waits: list[float], attempts: int = 1) -> SarvamASRProvider:
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return SarvamASRProvider(
+        _settings(sarvam_retry_attempts=attempts, sarvam_retry_delay_seconds=1.0),
+        client=client,
+        sleep=waits.append,
+    )
+
+
+@pytest.mark.parametrize(
+    "first",
+    [429, 500, 502, 503, 504, httpx.ConnectError("boom"), httpx.ReadTimeout("boom")],
+    ids=["429", "500", "502", "503", "504", "connect", "timeout"],
+)
+def test_a_passing_failure_is_sent_again_once_after_a_pause(first):
+    handler, calls = _failing_then(first)
+    waits: list[float] = []
+
+    result = _retrying_provider(handler, waits).transcribe(AUDIO)
+
+    assert result.transcript
+    assert len(calls) == 2
+    assert waits == [1.0]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 422])
+def test_a_request_sarvam_rejects_is_not_sent_again(status):
+    handler, calls = _failing_then(status)
+    waits: list[float] = []
+
+    with pytest.raises(SarvamASRError):
+        _retrying_provider(handler, waits).transcribe(AUDIO)
+
+    assert len(calls) == 1
+    assert waits == []
+
+
+def test_retrying_gives_up_after_the_set_number_of_attempts():
+    calls: list[int] = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(503, json={"error": "busy"})
+
+    waits: list[float] = []
+    with pytest.raises(SarvamASRError) as exc_info:
+        _retrying_provider(handler, waits).transcribe(AUDIO)
+
+    assert "503" in str(exc_info.value)
+    assert len(calls) == 2
+    assert waits == [1.0]
+
+
+def test_no_speech_is_not_sent_again():
+    calls: list[int] = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, json=_payload(transcript=""))
+
+    with pytest.raises(SarvamASRError):
+        _retrying_provider(handler, []).transcribe(AUDIO)
+    assert len(calls) == 1
+
+
+def test_retrying_is_on_once_by_default():
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.sarvam_retry_attempts == 1
+    assert settings.sarvam_retry_delay_seconds == 1.0

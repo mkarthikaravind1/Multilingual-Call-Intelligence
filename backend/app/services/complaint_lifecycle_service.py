@@ -1,3 +1,4 @@
+import dataclasses
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -45,6 +46,7 @@ COMPLAINT_STAGES: dict[str, frozenset[ComplaintLifecycleStatus]] = {
     "follow_up": frozenset({ComplaintLifecycleStatus.FOLLOW_UP}),
 }
 
+CORRECTED_NOTE = "The final check of the whole call corrected what was done about it."
 CALL_ENDED_NOTE = "The call ended before this complaint was resolved; it needs a follow-up."
 
 
@@ -198,6 +200,44 @@ class ComplaintLifecycleService:
                         at=step_at,
                     )
             return self._repository.list_for_call(coverage.call_id)
+
+    def worked_by_people(self, call_id: str) -> frozenset[str]:
+        """The categories of the call's complaints a person has acted on."""
+        return frozenset(
+            r.category
+            for r in self._repository.list_for_call(call_id)
+            if r.status not in (ComplaintLifecycleStatus.RAISED, *_IN_CALL_ORDER)
+        )
+
+    def settle(self, coverage: ConversationCoverage, removed: Iterable[str]) -> None:
+        """Follow the final analysis: forget the complaints it removed and
+        set back those it corrected. One a person has acted on stays."""
+        now = self._clock()
+        with self._lock:
+            for category in removed:
+                record = self._repository.get(complaint_id_for(coverage.call_id, category))
+                if record is not None and record.status in (
+                    ComplaintLifecycleStatus.RAISED,
+                    *_IN_CALL_ORDER,
+                ):
+                    self._repository.delete(record.complaint_id)
+            for complaint in coverage.complaints:
+                target = _COVERAGE_TO_LIFECYCLE.get(complaint.status)
+                record = self._repository.get(
+                    complaint_id_for(coverage.call_id, complaint.category)
+                )
+                if (
+                    record is None
+                    or target not in _IN_CALL_ORDER
+                    or record.status not in _IN_CALL_ORDER
+                    or _IN_CALL_ORDER.index(target) >= _IN_CALL_ORDER.index(record.status)
+                ):
+                    continue
+                updated = dataclasses.replace(
+                    record, status=target, last_updated_at=max(now, record.last_updated_at)
+                )
+                self._repository.save(updated)
+                self._record_event(updated, SYSTEM_ACTOR, CORRECTED_NOTE)
 
     def close_call(
         self, call_id: str, customer_id: str | None = None

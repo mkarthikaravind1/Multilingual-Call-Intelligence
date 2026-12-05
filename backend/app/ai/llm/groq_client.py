@@ -50,6 +50,8 @@ class GroqLLMClient(LLMClient):
         self._extra = (
             {"reasoning_effort": effort} if effort and "gpt-oss" in self._model else {}
         )
+        if settings.groq_temperature is not None:
+            self._extra["temperature"] = settings.groq_temperature
 
     def complete(self, request: LLMRequest) -> LLMResponse:
         started = time.monotonic()

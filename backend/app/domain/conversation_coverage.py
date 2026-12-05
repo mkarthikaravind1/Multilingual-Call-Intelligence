@@ -38,6 +38,9 @@ class ConversationCoverage:
 
         return self.add(category)
 
+    def remove(self, category: str) -> None:
+        self._complaints.pop(category, None)
+
     def uncovered_complaints(self) -> tuple[ComplaintCoverage, ...]:
         return tuple(
             complaint

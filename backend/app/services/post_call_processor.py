@@ -14,6 +14,7 @@ from app.domain.service_estimate import CallServiceEstimate
 from app.domain.utterance import Utterance
 from app.services.best_effort import best_effort
 from app.services.call_service import CallService
+from app.services.complaint_analysis_service import agreed, settle_coverage, would_settle
 from app.services.complaint_lifecycle_service import ComplaintLifecycleService
 from app.services.conversation_analysis_service import (
     ConversationAnalysisResult,
@@ -66,6 +67,7 @@ class PostCallProcessor:
         emerging_complaint_auto_discovery: bool = False,
         transcript_reviser: Callable[[Conversation], tuple[Utterance, ...] | None]
         | None = None,
+        accepted_question_categories: Callable[[str], frozenset[str]] | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         # Waits out a short LLM rate limit.
@@ -73,6 +75,8 @@ class PostCallProcessor:
         # A better transcript of the whole call (e.g. from its recording,
         # see PostCallRetranscriptionService), or None.
         self._transcript_reviser = transcript_reviser
+        # The complaint categories the executive accepted a question about.
+        self._accepted_question_categories = accepted_question_categories
         self._escalation_service = escalation_service
         self._complaint_lifecycle_service = complaint_lifecycle_service
         self._customer_id_resolver = customer_id_resolver
@@ -252,6 +256,7 @@ class PostCallProcessor:
             coverage = ConversationCoverage(call_id=conversation.call_id)
 
         analysis = self._analysis_service.analyze(conversation, coverage, live=False)
+        self._settle_complaints(conversation, analysis)
         self._coverage_repository.save(analysis.coverage)
         # The final word on each line: its tone and what it raises.
         tones = getattr(analysis.sentiment, "lines", ())
@@ -263,6 +268,45 @@ class PostCallProcessor:
                 conversation.call_id, tones, categories or (),
             )
         return analysis
+
+    def _settle_complaints(
+        self, conversation: Conversation, analysis: ConversationAnalysisResult
+    ) -> None:
+        """Complaints a live analysis reported but the final one rejects
+        are removed, unless a person acted on them (see settle_coverage). A
+        second answer has to agree; it is asked for only when the first
+        would change something."""
+        detections = getattr(analysis, "detections", ())
+        if not getattr(detections, "checked", ()):
+            return
+        coverage = analysis.coverage
+        call_id = coverage.call_id
+        try:
+            keep: frozenset[str] = frozenset()
+            if self._complaint_lifecycle_service is not None:
+                keep |= self._complaint_lifecycle_service.worked_by_people(call_id)
+            if self._accepted_question_categories is not None:
+                keep |= self._accepted_question_categories(call_id)
+            if not would_settle(coverage, detections, keep):
+                return
+            detections = agreed(
+                detections, self._analysis_service.detect_complaints_again(conversation)
+            )
+        except Exception:
+            # Without a second answer, or not knowing what people did,
+            # change nothing.
+            logger.exception("Settling the complaints of call %r failed", call_id)
+            return
+        removed = settle_coverage(coverage, detections, keep)
+        if removed:
+            logger.info(
+                "The final analysis of call %r removed complaints: %s", call_id, ", ".join(removed)
+            )
+        if self._complaint_lifecycle_service is not None:
+            best_effort(
+                "Settling the complaints", call_id,
+                self._complaint_lifecycle_service.settle, coverage, removed,
+            )
 
     def _close_out_complaints(self, call_id: str, coverage: ConversationCoverage) -> None:
         """Final complaint states, the customer link, open complaints

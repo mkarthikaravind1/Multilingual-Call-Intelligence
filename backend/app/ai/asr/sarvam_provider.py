@@ -1,4 +1,7 @@
 import math
+import logging
+import time
+from collections.abc import Callable
 from typing import Any
 import httpx
 from app.ai.asr.provider import ASRProvider, ASRResult
@@ -16,9 +19,19 @@ import re
 _ENDPOINT_PATH = "/speech-to-text"
 _UNCONFIGURED = "not_configured"
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.?!।])\s+")
+# Failures worth one more try: Sarvam was busy or briefly unreachable.
+_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+_MAX_RETRY_ATTEMPTS = 3
+_MAX_RETRY_DELAY_SECONDS = 10.0
+
+logger = logging.getLogger(__name__)
 
 class SarvamASRError(Exception):
     pass
+
+
+class _RetryableSarvamError(SarvamASRError):
+    """A failure that may pass if the same request is sent again."""
 
 
 class SarvamNoSpeechError(SarvamASRError, NoSpeechDetected):
@@ -32,7 +45,10 @@ class SarvamASRProvider(ASRProvider):
     supports_language_hint = True
 
     def __init__(
-        self, settings: Settings | None = None, client: httpx.Client | None = None
+        self,
+        settings: Settings | None = None,
+        client: httpx.Client | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         settings = settings or get_settings()
         api_key = settings.sarvam_api_key.strip()
@@ -50,6 +66,11 @@ class SarvamASRProvider(ASRProvider):
         self._mode = (settings.sarvam_stt_mode or "").strip() or None
         self._audio_codec = (settings.sarvam_input_audio_codec or "").strip() or None
         self._client = client or httpx.Client(timeout=settings.sarvam_timeout_seconds)
+        self._retry_attempts = min(max(int(settings.sarvam_retry_attempts or 0), 0), _MAX_RETRY_ATTEMPTS)
+        self._retry_delay = min(
+            max(float(settings.sarvam_retry_delay_seconds or 0.0), 0.0), _MAX_RETRY_DELAY_SECONDS
+        )
+        self._sleep = sleep
 
     def transcribe(self, audio: bytes, language_hint: str | None = None) -> ASRResult:
         if not audio:
@@ -59,6 +80,24 @@ class SarvamASRProvider(ASRProvider):
         return self._to_result(self._post(audio, language_hint), language_hint)
 
     def _post(self, audio: bytes, language_hint: str | None = None) -> Any:
+        attempt = 0
+        while True:
+            try:
+                return self._post_once(audio, language_hint)
+            except _RetryableSarvamError as exc:
+                if attempt >= self._retry_attempts:
+                    raise
+                attempt += 1
+                logger.warning(
+                    "%s Sending it again (%d of %d) in %.1fs.",
+                    exc,
+                    attempt,
+                    self._retry_attempts,
+                    self._retry_delay,
+                )
+                self._sleep(self._retry_delay)
+
+    def _post_once(self, audio: bytes, language_hint: str | None) -> Any:
         form = {
             "model": self._model,
             # A known language spares Sarvam guessing it from a few seconds
@@ -78,11 +117,19 @@ class SarvamASRProvider(ASRProvider):
                 data=form,
                 files={"file": ("audio", audio, "application/octet-stream")},
             )
+        except (httpx.TransportError, httpx.TimeoutException) as exc:
+            raise _RetryableSarvamError(
+                f"Sarvam request failed ({type(exc).__name__})."
+            ) from exc
         except httpx.HTTPError as exc:
             raise SarvamASRError(
                 f"Sarvam request failed ({type(exc).__name__})."
             ) from exc
 
+        if response.status_code in _RETRY_STATUSES:
+            raise _RetryableSarvamError(
+                f"Sarvam returned HTTP {response.status_code}."
+            )
         if response.status_code != 200:
             raise SarvamASRError(
                 f"Sarvam returned HTTP {response.status_code}."

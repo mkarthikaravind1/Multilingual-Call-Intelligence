@@ -992,7 +992,9 @@
   gap: var(--space-3);
   max-height: 650px;
   overflow-y: auto;
-  padding-right: 4px;
+  /* Room for the latest line's ring (drawn outside its box), which the
+     scrolling list would otherwise cut off at the edges. */
+  padding: 4px 6px 4px 4px;
   /* Rows measure their offsetTop from here (live scroll anchoring). */
   position: relative;
 }

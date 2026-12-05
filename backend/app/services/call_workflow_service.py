@@ -135,6 +135,7 @@ class CallWorkflowService:
         sleep: Callable[[float], None] = time.sleep,
         alert_service: CallAlertService | None = None,
         handled_questions: Callable[[str], tuple[str, ...]] | None = None,
+        accepted_question_categories: Callable[[str], frozenset[str]] | None = None,
         indicators: CallIndicators | None = None,
     ) -> None:
         self._alert_service = alert_service
@@ -186,6 +187,7 @@ class CallWorkflowService:
             emerging_complaint_service=emerging_complaint_service,
             emerging_complaint_auto_discovery=emerging_complaint_auto_discovery,
             transcript_reviser=transcript_reviser,
+            accepted_question_categories=accepted_question_categories,
             sleep=sleep,
         )
 

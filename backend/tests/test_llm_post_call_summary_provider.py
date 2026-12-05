@@ -7,7 +7,7 @@ from app.ai.llm.client import LLMClient, LLMRequest, LLMResponse
 from app.ai.sentiment.provider import SentimentLabel, SentimentResult
 from app.ai.summary.llm_provider import LLMPostCallSummaryProvider
 from app.ai.summary.provider import PostCallSummaryRequest
-from app.domain.complaint_coverage import ComplaintCoverageStatus
+from app.domain.complaint_coverage import ComplaintCoverage, ComplaintCoverageStatus
 from app.domain.conversation import Conversation
 from app.domain.post_call_summary import PostCallSummary
 from app.domain.service_estimate import CallServiceEstimate, LabourEstimate, ServiceEstimate
@@ -96,9 +96,13 @@ def _request(
     )
 
 
+def _detected(category: str, status=ComplaintCoverageStatus.DETECTED) -> ComplaintCoverage:
+    return ComplaintCoverage(category=category, status=status)
+
+
 def test_generates_summary_from_valid_llm_response():
     provider = LLMPostCallSummaryProvider(FakeLLMClient(json.dumps(VALID_PAYLOAD)))
-    request = _request()
+    request = _request(complaint_coverages=(_detected("Turnaround Time"),))
 
     summary = provider.generate_summary(request)
 
@@ -279,3 +283,70 @@ def test_a_message_to_the_customer_is_kept():
 
     assert summary is not None
     assert summary.customer_summary == message
+
+
+def _summary_with(complaints, coverages):
+    payload = {**VALID_PAYLOAD, "complaints": complaints}
+    return LLMPostCallSummaryProvider(FakeLLMClient(json.dumps(payload))).generate_summary(
+        _request(complaint_coverages=coverages)
+    )
+
+
+def _entry(category, description, status="resolved", evidence="said so", confidence=0.8):
+    return {
+        "category": category,
+        "description": description,
+        "status": status,
+        "evidence": evidence,
+        "confidence": confidence,
+    }
+
+
+def test_a_category_listed_twice_becomes_one_complaint():
+    summary = _summary_with(
+        [
+            _entry("Service Quality", "Wiper does not clean.", evidence="wiper", confidence=0.8),
+            _entry("Service Quality", "Trunk drops.", evidence="trunk", confidence=0.9),
+        ],
+        (_detected("Service Quality"),),
+    )
+
+    assert summary is not None
+    assert len(summary.complaints) == 1
+    complaint = summary.complaints[0]
+    assert complaint.description == "Wiper does not clean. Trunk drops."
+    assert complaint.evidence == "trunk"
+    assert complaint.confidence == 0.9
+
+
+def test_the_status_comes_from_the_complaint_check_not_the_summary():
+    summary = _summary_with(
+        [_entry("Turnaround Time", "Late delivery.", status="resolved")],
+        (_detected("Turnaround Time", ComplaintCoverageStatus.PROBED),),
+    )
+
+    assert summary is not None
+    assert summary.complaints[0].status == ComplaintCoverageStatus.PROBED
+
+
+def test_a_category_the_complaint_check_did_not_find_is_left_out():
+    summary = _summary_with(
+        [
+            _entry("Service Quality", "Wiper fault."),
+            _entry("Turnaround Time", "Late delivery."),
+        ],
+        (
+            _detected("Turnaround Time"),
+            _detected("Cost", ComplaintCoverageStatus.NOT_RAISED),
+        ),
+    )
+
+    assert summary is not None
+    assert [c.category for c in summary.complaints] == ["Turnaround Time"]
+
+
+def test_no_complaints_found_means_none_in_the_summary():
+    summary = _summary_with([_entry("Service Quality", "Wiper fault.")], ())
+
+    assert summary is not None
+    assert summary.complaints == ()

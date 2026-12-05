@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.domain.complaint_category import require_category_name
@@ -35,6 +36,19 @@ class ComplaintDetectionResult:
             raise ValueError("evidence must not be empty.")
 
 
+class CheckedDetections(list[ComplaintDetectionResult]):
+    """Detections that also say which categories the provider decided on
+    for the whole call: a checked category that is not listed was not
+    raised. Nothing is checked when the answer was unusable or partial, so a
+    complaint missing from it must not be taken as rejected."""
+
+    def __init__(
+        self, results: Iterable[ComplaintDetectionResult] = (), checked: Iterable[str] = ()
+    ) -> None:
+        super().__init__(results)
+        self.checked = frozenset(checked)
+
+
 @dataclass(frozen=True)
 class UtteranceCategories:
     """The complaint categories one line of the call raises."""
@@ -53,7 +67,8 @@ def line_categories(
     """What each line of the conversation raises, by these detections of
     it: every line, so one no longer named loses its categories. None when
     the detections name no line at all (a provider that does not say, or an
-    answer that could not be used): the lines then keep what they have."""
+    answer that could not be used): the lines then keep what they have. A
+    checked answer with no complaint at all clears them."""
     utterances = conversation.utterances
     raised: dict[int, list[str]] = {}
     for detection in detections:
@@ -62,7 +77,8 @@ def line_categories(
                 number, []
             ):
                 raised[number].append(detection.category)
-    if not raised:
+    nothing_raised = not detections and bool(getattr(detections, "checked", ()))
+    if not raised and not nothing_raised:
         return None
     return tuple(
         UtteranceCategories(

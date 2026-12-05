@@ -41,6 +41,11 @@ class ComplaintCoverage:
     def mark_unresolved(self) -> None:
         self._move_to(ComplaintCoverageStatus.UNRESOLVED)
 
+    def correct_to(self, status: ComplaintCoverageStatus) -> None:
+        """Set back by the final analysis, when the call as a whole shows
+        less was done about the complaint than a live analysis took it to."""
+        self.status = status
+
     def _move_to(self, new_status: ComplaintCoverageStatus) -> None:
         allowed_transitions = {
             ComplaintCoverageStatus.NOT_RAISED: {

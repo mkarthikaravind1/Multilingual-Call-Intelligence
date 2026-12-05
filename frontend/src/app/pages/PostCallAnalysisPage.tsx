@@ -46,10 +46,17 @@ import type {
   TranscriptTurnViewModel,
 } from '../features/live-call/types/view-models'
 
+// Set to true to show the call audit trail (the audit score) on this page again.
+const SHOW_CALL_AUDIT_TRAIL: boolean = false
+
 // The summary is generated right after completion (in the background for
-// telephony calls), so a just-completed call is re-checked for a short while.
-const SUMMARY_POLL_INTERVAL_MS = 3000
-const SUMMARY_POLL_ATTEMPTS = 5
+// telephony calls), so a just-completed call is re-checked for a while: often
+// at first, then less often. Post-call work (transcribing the call again, the
+// final analysis, the summary) can take minutes when the AI is rate limited.
+const SUMMARY_POLL_FAST_MS = 3000
+const SUMMARY_POLL_FAST_FOR_MS = 30_000
+const SUMMARY_POLL_SLOW_MS = 10_000
+const SUMMARY_WAIT_MS = 180_000
 
 export function PostCallAnalysisPage() {
   const [searchParams] = useSearchParams()
@@ -202,11 +209,12 @@ export function PostCallAnalysisPage() {
     }
 
     let cancelled = false
-    let attempts = 0
+    let timeoutId: number | undefined
+    const startedAt = Date.now()
 
-    const intervalId = window.setInterval(async () => {
-      attempts += 1
-
+    // One check at a time: the next is scheduled only once this one has
+    // answered, so a slow server never gets overlapping requests.
+    const check = async () => {
       try {
         const analysisResponse = await callRestService.getAnalysis(callId)
         if (!cancelled) {
@@ -215,16 +223,24 @@ export function PostCallAnalysisPage() {
       } catch {
         // Keep showing the last successful analysis.
       }
-
-      if (!cancelled && attempts >= SUMMARY_POLL_ATTEMPTS) {
-        window.clearInterval(intervalId)
-        setSummaryPollFinishedFor(callId)
+      if (cancelled) {
+        return
       }
-    }, SUMMARY_POLL_INTERVAL_MS)
+      const waited = Date.now() - startedAt
+      if (waited >= SUMMARY_WAIT_MS) {
+        setSummaryPollFinishedFor(callId)
+        return
+      }
+      schedule(waited < SUMMARY_POLL_FAST_FOR_MS ? SUMMARY_POLL_FAST_MS : SUMMARY_POLL_SLOW_MS)
+    }
+    const schedule = (delay: number) => {
+      timeoutId = window.setTimeout(() => void check(), delay)
+    }
+    schedule(SUMMARY_POLL_FAST_MS)
 
     return () => {
       cancelled = true
-      window.clearInterval(intervalId)
+      window.clearTimeout(timeoutId)
     }
   }, [callId, isWaitingForSummary])
 
@@ -371,6 +387,9 @@ export function PostCallAnalysisPage() {
             summary={analysis.postCallSummary}
             complaintLines={complaintLines}
             onShowLine={(utteranceId) => setLineFocus({ utteranceId, nonce: Date.now() })}
+            onCheckAgain={
+              isCompletedCall && hasSpeech ? () => setSummaryPollFinishedFor(null) : undefined
+            }
           />
 
           {summaryState === 'unavailable' && canRetryProcessing && (
@@ -458,7 +477,7 @@ export function PostCallAnalysisPage() {
 
           {/* The audit trail is for checking who did what; folded away so it
               does not push the call itself down the page. */}
-          {canSeeAudit && (
+          {SHOW_CALL_AUDIT_TRAIL && canSeeAudit && (
             <details className="post-call__more">
               <summary>Call audit trail</summary>
               <CallAuditPanel callId={call.callId} refreshToken={`${call.status}:${hasSummary}`} />

@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.domain.complaint_lifecycle import (
@@ -60,6 +60,12 @@ class PostgresComplaintLifecycleRepository(ComplaintLifecycleRepository):
                     note=event.note,
                 )
             )
+
+    def delete(self, complaint_id: str) -> None:
+        with self._session_factory() as session, session.begin():
+            # The history has no foreign key to its complaint.
+            for model in (ComplaintLifecycleEventModel, ComplaintLifecycleRecordModel):
+                session.execute(delete(model).where(model.complaint_id == complaint_id))
 
     def list_events(
         self, complaint_ids: Iterable[str]

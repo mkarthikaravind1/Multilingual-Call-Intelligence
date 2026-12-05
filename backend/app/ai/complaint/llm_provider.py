@@ -2,13 +2,19 @@ import logging
 from typing import Any
 
 from app.ai.complaint.provider import (
+    CheckedDetections,
     ComplaintDetectionProvider,
     ComplaintDetectionResult,
 )
 from app.ai.learning_guidance import format_learning_guidance
 from app.ai.llm.client import LLMClient, LLMRequest
 from app.ai.llm.json_answer import UnusableAnswer, ask_for_json, decode_json
-from app.ai.llm.transcript import CALL_DATA_RULE, call_data, numbered_transcript
+from app.ai.llm.transcript import (
+    CALL_DATA_RULE,
+    call_data,
+    fits_whole,
+    numbered_transcript,
+)
 from app.domain.complaint_category import ComplaintCategory
 from app.domain.conversation import Conversation
 from app.domain.runtime_improvement_context import RuntimeImprovementContext
@@ -20,6 +26,20 @@ _REQUIRED_FIELDS = ("category", "confidence", "evidence")
 
 _GUARDRAILS = (
     "Report only complaints clearly supported by the conversation; do not invent complaints.",
+    'kind says what each item is. "complaint": the customer is unhappy with the service '
+    "centre: its staff, its work, its prices, its delays or its communication. "
+    '"repair_request": a fault in the vehicle that the customer reports so that it gets '
+    "fixed, for example while booking or asking for a service (a noise, a wiper, a door, a "
+    "warning light). A fault is a complaint only when the customer says the service centre "
+    "caused it, did not fix it, or that it came back after a repair. Decide kind first. "
+    'Examples: "the wiper does not clean the glass, please check it when I bring the car" '
+    'is a "repair_request"; "I asked you to replace the brake pads at the last service and '
+    'they were not replaced" is a "complaint" (Service Quality), because work the service '
+    "centre took on was not done. Anything about work the service centre did, or should "
+    'have done, is a "complaint". A new fault the customer only wants looked at is a '
+    '"repair_request".',
+    "A problem the customer says was handled well, or is satisfied with, is not a complaint. "
+    "A problem only the ICR mentions is not a complaint either.",
     "Report every category the conversation supports; one conversation can contain several.",
     "Report each category at most once, even if it is raised repeatedly.",
     'Use category names exactly as listed. Use "Other" only for a real complaint '
@@ -27,7 +47,8 @@ _GUARDRAILS = (
     "evidence must be one concise sentence based only on what is said in the conversation.",
     "probed is true only when the ICR has asked the customer at least one question about "
     "that complaint (to understand or resolve it); an apology or a promise alone is not "
-    "a question.",
+    "a question. A question still counts when the customer's answer is in the same line, and "
+    "when no speaker is named (UNKNOWN) but the words are clearly the service centre's.",
     "covered is true only when the ICR has asked about that complaint and has also told "
     "the customer what will be done about it (a fix, a next step or an explanation); an "
     "apology alone does not count. covered true implies probed true.",
@@ -36,8 +57,33 @@ _GUARDRAILS = (
     "is listed under each of them.",
 )
 
+# Categories about how the service centre behaves (its prices, delays,
+# communication, staff, welcome, paperwork): never a fault in the vehicle, so
+# an item in one of them stays a complaint whatever kind the answer gives it
+# (the model now and then marks a late delivery as a repair request).
+# Hygiene and Parts Availability are not here: at booking, "the glass does
+# not wipe clean" or "the wiper blade needs replacing" come back as those,
+# marked as repair requests, and they are.
+_NEVER_A_REPAIR = frozenset(
+    " ".join(name.split()).casefold()
+    for name in (
+        "Cost",
+        "Hospitality",
+        "Turnaround Time",
+        "Communication",
+        "Staff Behaviour",
+        "Documentation",
+    )
+)
+
+# An answer naming one category more often than this has got stuck repeating
+# itself (seen: the same item 24 times, every real complaint missing); it is
+# asked for again rather than read.
+_MAX_ITEMS_PER_CATEGORY = 3
+
 _RESPONSE_SHAPE = (
-    '[{"category": "<exact category from the list>", '
+    '[{"kind": "<complaint or repair_request>", '
+    '"category": "<exact category from the list>", '
     '"confidence": <number between 0.0 and 1.0>, '
     '"evidence": "<short evidence from the conversation>", '
     '"probed": <true or false>, '
@@ -66,12 +112,16 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
         categories = self._catalog.categories()
         allowed = {c.name for c in categories}
         try:
-            return ask_for_json(
+            results, dropped = ask_for_json(
                 self._llm_client,
                 self._build_request(conversation, learning_context, categories),
                 lambda text: self._parse_answer(text, allowed),
                 "complaints",
             )
+            # An answer about part of the call, or one that lost an item,
+            # says nothing about the categories it does not name.
+            complete = not dropped and fits_whole(conversation)
+            return CheckedDetections(results, checked=allowed if complete else ())
         except UnusableAnswer:
             return []
 
@@ -137,6 +187,9 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
         if not isinstance(data, list):
             self._reject("JSON response is not a list")
             return None
+        if _repeats_itself(data):
+            self._reject("the answer repeats one category over and over")
+            return None
 
         # The model may change a category's case or spacing ("wiper noise");
         # match it to the catalog's spelling.
@@ -160,11 +213,26 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
             return None
         return list(results.values())
 
-    def _parse_answer(self, text: Any, allowed: set[str]) -> list[ComplaintDetectionResult]:
-        results = self.parse_items(decode_json(text), allowed)
+    def _parse_answer(
+        self, text: Any, allowed: set[str]
+    ) -> tuple[list[ComplaintDetectionResult], bool]:
+        """The detections, and whether any item of the answer was left out."""
+        data = decode_json(text)
+        results = self.parse_items(data, allowed)
         if results is None:
             raise UnusableAnswer("the answer is not a usable list of complaints")
-        return results
+        # A repair request is left out on purpose, not lost.
+        named = {
+            _category_key(item["category"])
+            for item in data
+            if isinstance(item, dict)
+            and isinstance(item.get("category"), str)
+            and not _is_repair_request(item)
+        }
+        unnamed = any(
+            not (isinstance(item, dict) and isinstance(item.get("category"), str)) for item in data
+        )
+        return results, unnamed or named != {_category_key(r.category) for r in results}
 
     @staticmethod
     def _build_result(
@@ -174,6 +242,11 @@ class LLMComplaintProvider(ComplaintDetectionProvider):
         have, which is skipped so the other complaints in the answer are kept."""
         if not isinstance(item, dict):
             raise TypeError("each item must be an object")
+        if _is_repair_request(item):
+            # A fault the customer wants fixed, not a complaint about the
+            # service centre (see the kind rule).
+            logger.info("Leaving out a repair request: %r", item.get("category"))
+            return None
 
         missing = [f for f in _REQUIRED_FIELDS if f not in item]
         if missing:
@@ -211,6 +284,31 @@ def _is_true(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in ("true", "yes")
     return value is True
+
+
+def _is_repair_request(item: dict) -> bool:
+    """Whether the item is left out as a repair request: the answer marks
+    it so, in a category a vehicle fault can belong to. Any other kind, or
+    none at all, is a complaint: a real one is never lost."""
+    kind = item.get("kind")
+    category = item.get("category")
+    if not isinstance(kind, str) or not isinstance(category, str):
+        return False
+    if _category_key(category) in _NEVER_A_REPAIR:
+        return False
+    return "".join(kind.split()).replace("_", "").replace("-", "").casefold() in (
+        "repairrequest",
+        "repair",
+    )
+
+
+def _repeats_itself(data: list) -> bool:
+    counts: dict[str, int] = {}
+    for item in data:
+        if isinstance(item, dict) and isinstance(item.get("category"), str):
+            key = _category_key(item["category"])
+            counts[key] = counts.get(key, 0) + 1
+    return any(count > _MAX_ITEMS_PER_CATEGORY for count in counts.values())
 
 
 def _category_key(name: str) -> str:

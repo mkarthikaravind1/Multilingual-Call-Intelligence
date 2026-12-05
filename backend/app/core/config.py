@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # towards Groq's token limits: "low" keeps it short (also avoids empty
     # replies). Empty: Groq's default. Ignored for other models.
     groq_reasoning_effort: str = "low"
+    # How much an answer may vary from one request to the next (0 to 2). Low:
+    # the same call gets the same complaints, tone and summary each time;
+    # Groq's own default (1.0) let the same call's complaints change
+    # between runs. None: Groq's default.
+    groq_temperature: float | None = 0.2
     # Retries on rate limits (429) and server errors, waiting as long as
     # Groq asks ("try again in ...") between them.
     groq_max_retries: int = 4
@@ -50,6 +55,12 @@ class Settings(BaseSettings):
     # estimator). Empty: don't send a mode (needed for models without one).
     sarvam_stt_mode: str | None = "codemix"
     sarvam_timeout_seconds: float = 30.0
+    # A Sarvam request that hits a rate limit (429), a server error (5xx),
+    # a dropped connection or a timeout is sent again this many times, after
+    # SARVAM_RETRY_DELAY_SECONDS. Without it a live line is lost until the
+    # after-call transcription. 0 turns retrying off.
+    sarvam_retry_attempts: int = 1
+    sarvam_retry_delay_seconds: float = 1.0
     # Live audio: once ASR_LANGUAGE_LOCK_AFTER chunks in a row of a speaker
     # are heard in the same Indian language, the ASR is told that language
     # instead of guessing it from each few-second chunk. Released after

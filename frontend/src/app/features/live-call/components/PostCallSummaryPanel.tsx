@@ -16,9 +16,18 @@ type PostCallSummaryPanelProps = {
   // complaint with a line gets "Show in transcript".
   complaintLines?: Readonly<Record<string, string>>
   onShowLine?: (utteranceId: string) => void
+  // Looks for the summary again (a completed call whose summary has not
+  // arrived yet); none for calls where that cannot help.
+  onCheckAgain?: () => void
 }
 
-function SummaryStatus({ state }: { state: Exclude<PostCallSummaryState, 'available'> }) {
+function SummaryStatus({
+  state,
+  onCheckAgain,
+}: {
+  state: Exclude<PostCallSummaryState, 'available'>
+  onCheckAgain?: () => void
+}) {
   switch (state) {
     case 'active_call':
       return (
@@ -49,8 +58,15 @@ function SummaryStatus({ state }: { state: Exclude<PostCallSummaryState, 'availa
       return (
         <StatePanel
           compact
-          title="No post-call summary stored"
-          description="No summary is stored for this call. Calls completed before summaries were stored, or whose summary generation failed, have no summary."
+          title="No post-call summary yet"
+          description="No summary is stored for this call yet. After a call, it can take a few minutes when the AI service is busy. If it still does not appear, its post-call processing did not finish."
+          action={
+            onCheckAgain && (
+              <button type="button" className="button button--secondary" onClick={onCheckAgain}>
+                Check again
+              </button>
+            )
+          }
         />
       )
   }
@@ -69,6 +85,7 @@ export function PostCallSummaryPanel({
   summary,
   complaintLines = {},
   onShowLine,
+  onCheckAgain,
 }: PostCallSummaryPanelProps) {
   const effectiveState = state === 'available' && !summary ? 'unavailable' : state
   const stateBadge = STATE_BADGES[effectiveState]
@@ -81,7 +98,10 @@ export function PostCallSummaryPanel({
       </div>
 
       {effectiveState !== 'available' || !summary ? (
-        <SummaryStatus state={effectiveState === 'available' ? 'unavailable' : effectiveState} />
+        <SummaryStatus
+          state={effectiveState === 'available' ? 'unavailable' : effectiveState}
+          onCheckAgain={onCheckAgain}
+        />
       ) : (
         <>
           <p className="panel__label">What the call was about</p>
@@ -94,10 +114,11 @@ export function PostCallSummaryPanel({
                 <p className="action-summary__empty">No complaints on this call.</p>
               ) : (
                 <ul className="action-summary__issues">
-                  {summary.complaints.map((complaint) => {
+                  {summary.complaints.map((complaint, index) => {
                     const lineId = complaintLines[complaint.category]
                     return (
-                    <li key={complaint.category}>
+                    // Summaries stored before 5 Dec 2026 can name a category twice.
+                    <li key={`${complaint.category}-${index}`}>
                       <div className="list-card__meta">
                         <strong>{complaint.category}</strong>
                         <ComplaintStatusBadge status={complaint.status} />
