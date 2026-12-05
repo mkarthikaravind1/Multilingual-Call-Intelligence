@@ -185,9 +185,10 @@ class Settings(BaseSettings):
     speaker_match_threshold: float = 0.45
     speaker_max_per_call: int = 2
     pyannote_model: str = "pyannote/speaker-diarization-community-1"
-    # A commit of the model's Hugging Face repository to load instead of its
-    # latest, so a changed upstream model is not picked up unreviewed. Empty:
-    # the latest.
+    # The commit of the model's Hugging Face repository to load, so a changed
+    # upstream model is not picked up unreviewed. Unset: the commit this
+    # project was tested with, for the default model (another model: its
+    # latest). "latest": always the latest.
     pyannote_model_revision: str = ""
     huggingface_token: str = ""
     # CPU threads for diarization (torch). Torch defaults to every core, which
@@ -232,9 +233,19 @@ class Settings(BaseSettings):
     login_max_failures_per_account: int = 30
     login_max_failures_per_address: int = 20
     login_failure_window_seconds: float = 900.0
-    # Lines one person may type into calls per minute (each is analysed by
-    # the AI at once); 0: no limit. Speech from phone calls is not counted.
+    # An address the user signed in from stays known for this many days:
+    # its failures do not count toward the account-wide limit, so guessing
+    # from many addresses cannot lock the user out there. 0: no known
+    # addresses.
+    login_known_address_days: float = 30.0
+    # Lines one person may type into calls per minute; 0: no limit. Speech
+    # from phone calls is not counted.
     hand_lines_per_minute: int = 30
+    # A line typed in by hand is analysed in the background, at most once
+    # per LIVE_ANALYSIS_MIN_INTERVAL_SECONDS per call, as speech is; the
+    # request answers with the analysis so far. false: each line is
+    # analysed before the request answers (an LLM round per line).
+    hand_lines_analysed_in_background: bool = True
     coverage_store_provider: str = "in_memory"
 
     telephony_provider: str = "plivo"

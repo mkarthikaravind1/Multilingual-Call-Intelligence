@@ -12,7 +12,7 @@ name: call-intelligence
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-calls}
@@ -32,7 +32,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -87,7 +87,7 @@ services:
       - "127.0.0.1:${WEB_PORT:-8080}:80"
 
   caddy:
-    image: caddy:2.8.4
+    image: caddy:2.8.4@sha256:226d1f059b75399fe19182893c7184591c07b97afc8dfcf44eeb80c9a77a530f
     restart: unless-stopped
     environment:
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN}
@@ -128,6 +128,11 @@ services:
       TRUNK_HOST: ${TRUNK_HOST:-}
       TRUNK_USERNAME: ${TRUNK_USERNAME:-}
       TRUNK_PASSWORD: ${TRUNK_PASSWORD:-}
+      # Required: only these networks may send SIP (see deploy/asterisk/README.md).
+      SIP_ALLOWED_NETWORKS: ${SIP_ALLOWED_NETWORKS:-}
+    volumes:
+      # Read by fail2ban on the host (deploy/asterisk/fail2ban/).
+      - /var/log/asterisk-callintel:/var/log/asterisk
 
   telephony-bridge:
     profiles: ["asterisk"]
@@ -155,7 +160,7 @@ services:
   # alerts, Grafana shows the "Call Intelligence" dashboard. ---
 
   prometheus:
-    image: prom/prometheus:v2.53.2
+    image: prom/prometheus:v2.53.2@sha256:cafe963e591c872d38f3ea41ff8eb22cee97917b7c97b5c0ccd43a419f11f613
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/etc/prometheus/entrypoint.sh"]
     environment:
@@ -172,7 +177,7 @@ services:
       - "9090"
 
   alertmanager:
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.27.0@sha256:e13b6ed5cb929eeaee733479dce55e10eb3bc2e9c4586c705a4e8da41e5eacf5
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
     environment:
@@ -192,7 +197,7 @@ services:
       - "9093"
 
   grafana:
-    image: grafana/grafana:11.2.0
+    image: grafana/grafana:11.2.0@sha256:408afb9726de5122b00a2576763a8a57a3c86d5b0eff5305bc994ceb3eb96c3f
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}

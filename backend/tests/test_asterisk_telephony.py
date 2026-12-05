@@ -7,6 +7,7 @@ import hmac
 import json
 import time
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,8 +40,10 @@ from app.telephony.asterisk.provider import (
 )
 from app.telephony.asterisk.signature import (
     MAX_AGE_SECONDS,
+    NONCE_HEADER,
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
+    compute_request_signature,
     compute_signature,
     validate_signature,
 )
@@ -54,6 +57,7 @@ from app.telephony.provider import (
 
 SECRET = "bridge-secret-for-the-tests-0123456789"
 PATH = "/api/v1/telephony/asterisk/answer"
+REQUEST_VECTOR = "0a39979a52c0c4681910c3d31b7364bf90996f84288e827ce467de0131d510eb"
 URL = "http://testserver" + PATH
 
 
@@ -63,12 +67,18 @@ def _settings(**overrides) -> Settings:
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
 
 
-def _bridge_headers(path: str, params: dict[str, str], sent_at: int | None = None) -> dict:
+def _bridge_headers(
+    path: str,
+    params: dict[str, str],
+    sent_at: int | None = None,
+    nonce: str | None = None,
+) -> dict:
     """The bridge's side, written out rather than taken from our own helper."""
     timestamp = str(int(time.time()) if sent_at is None else sent_at)
-    message = f"{timestamp}.{path}.{urlencode(sorted(params.items()))}"
+    nonce = nonce or uuid4().hex
+    message = f"{timestamp}.{nonce}.{path}.{urlencode(sorted(params.items()))}"
     signature = hmac.new(SECRET.encode(), message.encode(), hashlib.sha256).hexdigest()
-    return {SIGNATURE_HEADER: signature, TIMESTAMP_HEADER: timestamp}
+    return {SIGNATURE_HEADER: signature, TIMESTAMP_HEADER: timestamp, NONCE_HEADER: nonce}
 
 
 # ---- Signature ----
@@ -82,6 +92,39 @@ def test_the_signature_is_the_one_the_bridge_computes():
         PATH,
         {"To": "4400000000", "CallId": "1763.12", "From": "+919800000001"},
     ) == "676f114320b67a82b515614f6b445b5831c4c82301a5605e9ad99450486cf095"
+
+
+def test_the_request_signature_is_the_one_the_bridge_computes():
+    # The same vector is in telephony-bridge/tests/test_backend_and_targets.py.
+    assert compute_request_signature(
+        SECRET,
+        "1763447100",
+        "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        PATH,
+        {"To": "4400000000", "CallId": "1763.12", "From": "+919800000001"},
+    ) == REQUEST_VECTOR
+
+
+def test_a_request_without_its_nonce_is_rejected():
+    params = {"CallId": "1763.12"}
+    headers = _bridge_headers(PATH, params)
+    del headers[NONCE_HEADER]
+
+    assert validate_signature(SECRET, headers, URL, params) is False
+
+
+def test_a_changed_nonce_is_rejected():
+    params = {"CallId": "1763.12"}
+    headers = {**_bridge_headers(PATH, params), NONCE_HEADER: "another"}
+
+    assert validate_signature(SECRET, headers, URL, params) is False
+
+
+def test_an_over_long_nonce_is_rejected():
+    params = {"CallId": "1763.12"}
+    headers = _bridge_headers(PATH, params, nonce="n" * 129)
+
+    assert validate_signature(SECRET, headers, URL, params) is False
 
 
 def test_a_request_signed_as_the_bridge_does_is_accepted():
@@ -413,6 +456,40 @@ def test_a_withheld_caller_number_still_passes_the_signature(api):
     answered = _post(client, "answer", {"CallId": "1763.15", "From": "", "To": "4400000000"})
 
     assert answered.status_code == 200
+
+
+def test_a_copy_of_a_signed_request_is_refused(api):
+    client, _ = api
+    path = "/api/v1/telephony/asterisk/answer"
+    call = {"CallId": "1763.16", "From": "+919800000001", "To": "+914400000000"}
+    headers = _bridge_headers(path, call)
+
+    first = client.post(path, data=call, headers=headers)
+    copy = client.post(path, data=call, headers=headers)
+
+    assert first.status_code == 200
+    assert copy.status_code == 403
+    assert "token=" not in copy.text
+
+
+def test_a_retry_with_a_new_nonce_in_the_same_second_is_accepted(api):
+    client, _ = api
+    path = "/api/v1/telephony/asterisk/answer"
+    call = {"CallId": "1763.17", "From": "+919800000001", "To": "+914400000000"}
+    now = int(time.time())
+
+    first = client.post(path, data=call, headers=_bridge_headers(path, call, sent_at=now))
+    retry = client.post(path, data=call, headers=_bridge_headers(path, call, sent_at=now))
+
+    assert (first.status_code, retry.status_code) == (200, 200)
+
+
+def test_the_nonce_is_remembered_for_as_long_as_its_timestamp_is_accepted():
+    provider = AsteriskTelephonyProvider(_settings())
+
+    assert provider.replay_key({NONCE_HEADER: "abc"}) == "abc"
+    assert provider.replay_key({}) is None
+    assert provider.replay_window_seconds >= 2 * MAX_AGE_SECONDS
 
 
 def test_an_unsigned_request_is_refused(api):

@@ -30,7 +30,9 @@ logger = logging.getLogger(__name__)
 
 
 class DeferredAnalysisWorkflow(Protocol):
-    def record_utterance(self, call_id: str, utterance: Utterance) -> None: ...
+    def record_utterance(
+        self, call_id: str, utterance: Utterance, by_hand: bool = False
+    ) -> object: ...
 
     def record_utterance_update(self, call_id: str, utterance: Utterance) -> None: ...
 
@@ -72,6 +74,17 @@ class LiveAnalysisScheduler:
         self._workflow.record_utterance(call_id, utterance)
         self.request_analysis(call_id)
         # What is known right now; the new analysis follows in the background.
+        return self._workflow.analyze_call(call_id)
+
+    def process_hand_line(self, call_id: str, utterance: Utterance) -> CallAnalysisResult:
+        """A line typed in by hand: stored at once (refused, as by
+        CallWorkflowService, while the call is on hold or after it ended),
+        analysed in the background like speech. Lines typed in quick
+        succession then cost one round of LLM requests per interval, not
+        one each. Returns what is known now; open live views get the new
+        analysis when it is done."""
+        self._workflow.record_utterance(call_id, utterance, by_hand=True)
+        self.request_analysis(call_id)
         return self._workflow.analyze_call(call_id)
 
     def process_utterance_update(self, call_id: str, utterance: Utterance) -> CallAnalysisResult:

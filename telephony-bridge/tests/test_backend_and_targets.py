@@ -6,9 +6,11 @@ from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 
 from bridge.backend import (
+    NONCE_HEADER,
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
     BackendClient,
+    compute_request_signature,
     compute_signature,
 )
 from bridge.config import ConfigError, load_config
@@ -16,6 +18,17 @@ from bridge.targets import caller_address, dial_string
 from fakes import config
 
 SECRET = "bridge-secret-for-the-tests-0123456789"
+
+
+def test_the_request_signature_is_the_one_the_backend_checks():
+    # The same vector is in backend/tests/test_asterisk_telephony.py.
+    assert compute_request_signature(
+        SECRET,
+        "1763447100",
+        "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "/api/v1/telephony/asterisk/answer",
+        {"To": "4400000000", "CallId": "1763.12", "From": "+919800000001"},
+    ) == "0a39979a52c0c4681910c3d31b7364bf90996f84288e827ce467de0131d510eb"
 
 
 def test_the_signature_is_the_one_the_backend_checks():
@@ -87,7 +100,10 @@ def test_the_answer_is_signed_and_read():
     path, body, headers = server.requests[0]
     assert body == {"CallId": "1763.12", "From": "+919800000001", "To": "4400000000"}
     assert headers[TIMESTAMP_HEADER] == "1763447100"
-    assert headers[SIGNATURE_HEADER] == compute_signature(SECRET, "1763447100", path, body)
+    assert len(headers[NONCE_HEADER]) == 32
+    assert headers[SIGNATURE_HEADER] == compute_request_signature(
+        SECRET, "1763447100", headers[NONCE_HEADER], path, body
+    )
 
 
 def test_a_failing_backend_is_asked_again():
@@ -97,6 +113,16 @@ def test_a_failing_backend_is_asked_again():
 
     assert plan is not None
     assert len(server.requests) == 2
+
+
+def test_every_attempt_has_its_own_nonce():
+    # The backend refuses a nonce it has seen, even from a genuine retry.
+    server = Server([503, PLAN])
+
+    _exchange(server, lambda c: c.answer("1763.12", "a", "b"))
+
+    first, second = (headers[NONCE_HEADER] for _, _, headers in server.requests)
+    assert first != second
 
 
 def test_a_refusal_is_not_retried():

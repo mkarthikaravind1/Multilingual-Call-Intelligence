@@ -44,6 +44,22 @@ def test_pyannote_builds_provider_with_model_and_token(monkeypatch) -> None:
     }
 
 
+def test_the_default_model_loads_its_tested_commit(monkeypatch) -> None:
+    from app.composition.providers import DEFAULT_PYANNOTE_REVISION
+
+    monkeypatch.setattr(pyannote_provider, "PyannoteDiarizationProvider", Recorder)
+    settings = Settings(diarization_provider="pyannote", pyannote_model_revision="")
+    create_diarization_provider((), settings)
+    assert Recorder.captured["revision"] == DEFAULT_PYANNOTE_REVISION
+
+
+def test_latest_turns_the_pin_off(monkeypatch) -> None:
+    monkeypatch.setattr(pyannote_provider, "PyannoteDiarizationProvider", Recorder)
+    settings = Settings(diarization_provider="pyannote", pyannote_model_revision="latest")
+    create_diarization_provider((), settings)
+    assert Recorder.captured["revision"] is None
+
+
 def test_pyannote_revision_is_passed_when_set(monkeypatch) -> None:
     monkeypatch.setattr(pyannote_provider, "PyannoteDiarizationProvider", Recorder)
     settings = Settings(diarization_provider="pyannote", pyannote_model_revision="abc123")

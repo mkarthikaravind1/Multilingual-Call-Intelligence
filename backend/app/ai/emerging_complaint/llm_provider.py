@@ -9,6 +9,7 @@ from app.ai.emerging_complaint.provider import (
     EmergingComplaintDiscoveryRequest,
 )
 from app.ai.llm.client import LLMClient, LLMRequest
+from app.ai.llm.transcript import MAX_PROMPT_TRANSCRIPT_CHARS
 from app.core.constants import COMPLAINT_CATEGORIES
 from app.domain.emerging_complaint_candidate import EmergingComplaintCandidate
 from app.domain.utterance import SpeakerRole
@@ -16,6 +17,9 @@ from app.domain.utterance import SpeakerRole
 logger = logging.getLogger(__name__)
 
 _MIN_DISTINCT_CALLS = 2
+# One call's share of the prompt: a very long call cannot crowd out the
+# others, and patterns need several calls.
+_MAX_CHARS_PER_CALL = MAX_PROMPT_TRANSCRIPT_CHARS // 8
 _REQUIRED_CANDIDATE_FIELDS = ("proposed_name", "description", "evidence", "confidence")
 _REQUIRED_EVIDENCE_FIELDS = ("call_id", "quote")
 
@@ -43,6 +47,39 @@ def _stable_candidate_id(proposed_name: str) -> str:
     return f"emerging-llm-{digest}"
 
 
+def _fit_calls(
+    transcripts_by_call: dict[str, list[str]],
+    max_chars: int = MAX_PROMPT_TRANSCRIPT_CHARS,
+    max_chars_per_call: int = _MAX_CHARS_PER_CALL,
+) -> dict[str, list[str]]:
+    """The calls' customer lines, in the order given (newest first), within
+    max_chars in all: each call's first lines up to max_chars_per_call (a
+    line over that is cut), and no more calls once the total is reached."""
+    fitted: dict[str, list[str]] = {}
+    total = 0
+    for call_id, lines in transcripts_by_call.items():
+        budget = min(max_chars_per_call, max_chars - total)
+        kept: list[str] = []
+        used = 0
+        for line in lines:
+            room = budget - used
+            if room <= 0:
+                break
+            kept.append(line[:room])
+            used += min(len(line), room) + 3  # "- " and the line break
+        if not kept:
+            break
+        fitted[call_id] = kept
+        total += used
+    if len(fitted) < len(transcripts_by_call):
+        logger.info(
+            "Emerging-theme prompt holds %d of %d calls (prompt size limit)",
+            len(fitted),
+            len(transcripts_by_call),
+        )
+    return fitted
+
+
 def _strip_code_fence(text: str) -> str:
     text = text.strip()
     if text.startswith("```"):
@@ -64,7 +101,7 @@ class LLMEmergingComplaintDiscoveryProvider(EmergingComplaintDiscoveryProvider):
     def discover(
         self, request: EmergingComplaintDiscoveryRequest
     ) -> tuple[EmergingComplaintCandidate, ...]:
-        transcripts_by_call = self._customer_transcripts_by_call(request)
+        transcripts_by_call = _fit_calls(self._customer_transcripts_by_call(request))
         if len(transcripts_by_call) < _MIN_DISTINCT_CALLS:
             return ()
 

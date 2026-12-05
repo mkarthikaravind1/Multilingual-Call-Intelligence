@@ -7,7 +7,11 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.app_factory import create_app
-from app.api.v1.telephony_ws import STREAM_ALREADY_OPEN_CLOSE_CODE, _StreamLock
+from app.api.v1.telephony_ws import (
+    STREAM_ALREADY_OPEN_CLOSE_CODE,
+    STREAM_CALL_COMPLETED_CLOSE_CODE,
+    _StreamLock,
+)
 from app.api.wiring import build_api_services
 from app.core.config import Settings
 from app.domain.conversation import CallDirection
@@ -147,6 +151,17 @@ def test_a_second_stream_is_refused_while_the_first_sends_audio(plivo):
     assert _close_code(client, url) != STREAM_ALREADY_OPEN_CLOSE_CODE
     # And it gave the call back when it ended.
     assert _StreamLock(services.live_state_store, "tel-1").take()
+
+
+def test_a_valid_token_opens_no_stream_once_the_call_has_ended(plivo):
+    client, services = plivo
+    services.call_service.start_call("tel-2", 0.0)
+    url = f"/api/v1/calls/tel-2/telephony-stream?token={create_stream_token('tel-2')}"
+    services.call_service.end_call("tel-2", 30.0)
+
+    assert _close_code(client, url) == STREAM_CALL_COMPLETED_CLOSE_CODE
+    # It never held the call either.
+    assert _StreamLock(services.live_state_store, "tel-2").take()
 
 
 def test_a_dead_streams_hold_runs_out_so_the_provider_can_reconnect():

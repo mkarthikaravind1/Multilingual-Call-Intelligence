@@ -602,9 +602,16 @@ def build_api_services(
     telephony_provider = _optional(
         lambda: create_telephony_provider(settings), "Telephony provider is not available"
     )
+    # One scheduler for a call's live analysis, whether its speech came
+    # from audio or was typed in, so the two never analyse a call at once.
+    analysis_scheduler = LiveAnalysisScheduler(
+        workflow_service,
+        min_interval_seconds=live_analysis_interval_seconds(settings),
+        max_workers=max(1, settings.live_analysis_workers),
+    )
     live_chunk_processing_service = _build_live_chunk_processing_service(
         settings,
-        workflow_service,
+        analysis_scheduler,
         asr_provider,
         language_provider,
         live_state_store if shared_live_state else None,
@@ -638,9 +645,13 @@ def build_api_services(
                 max_failures_per_address=settings.login_max_failures_per_address,
                 max_failures_per_account=settings.login_max_failures_per_account,
                 window_seconds=settings.login_failure_window_seconds,
+                known_address_seconds=max(0.0, settings.login_known_address_days) * 86400.0,
             ),
         ),
         line_rate_limit=LineRateLimit(live_state_store, settings.hand_lines_per_minute),
+        hand_line_scheduler=(
+            analysis_scheduler if settings.hand_lines_analysed_in_background else None
+        ),
         user_repository=user_repository,
         telephony_provider=telephony_provider,
         telephony_call_service=telephony_call_service,
@@ -1029,7 +1040,7 @@ def _build_background_jobs(
 
 def _build_live_chunk_processing_service(
     settings: Settings,
-    workflow_service: CallWorkflowService,
+    analysis_scheduler: LiveAnalysisScheduler,
     asr_provider,
     language_provider,
     shared_live_state_store: LiveStateStore | None,
@@ -1044,11 +1055,7 @@ def _build_live_chunk_processing_service(
             # Speech is stored and shown as soon as it is transcribed;
             # the AI analysis follows in the background (see
             # LiveAnalysisScheduler), so it never delays the next chunk.
-            workflow_service=LiveAnalysisScheduler(
-                workflow_service,
-                min_interval_seconds=live_analysis_interval_seconds(settings),
-                max_workers=max(1, settings.live_analysis_workers),
-            ),
+            workflow_service=analysis_scheduler,
             diarization_segments=(),
             settings=settings,
             asr_provider=asr_provider,

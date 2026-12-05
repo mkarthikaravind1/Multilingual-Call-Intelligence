@@ -20,11 +20,11 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # 3.12: the telephony audio path uses the stdlib audioop module,
       # which Python 3.13 removed.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -54,9 +54,9 @@ jobs:
       run:
         working-directory: telephony-bridge
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -75,9 +75,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -97,12 +97,12 @@ jobs:
     name: Security (dependency audit, secret scan)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The whole history: a secret removed later is still in it.
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -114,7 +114,7 @@ jobs:
           pip-audit -r backend/requirements-api.txt
           pip-audit -r telephony-bridge/requirements.txt
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -143,7 +143,7 @@ jobs:
     name: Docker Compose config
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Validate the local and production compose files
         run: |
@@ -162,7 +162,7 @@ jobs:
       run:
         working-directory: deploy/monitoring
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Production and local prometheus.yml, each with the alert rules.
       - name: Check the Prometheus configs and alert rules
@@ -172,7 +172,7 @@ jobs:
             docker run --rm --entrypoint /bin/sh \
               -v "$PWD/$config:/etc/prometheus/prometheus.yml:ro" \
               -v "$PWD/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" \
-              prom/prometheus:v2.53.2 \
+              prom/prometheus:v2.53.2@sha256:cafe963e591c872d38f3ea41ff8eb22cee97917b7c97b5c0ccd43a419f11f613 \
               -c 'touch /tmp/metrics_token && promtool check config /etc/prometheus/prometheus.yml'
           done
 

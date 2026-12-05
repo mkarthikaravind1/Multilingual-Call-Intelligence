@@ -1,0 +1,11 @@
+# Keeps the Asterisk logs that fail2ban reads small. Copy to
+# /etc/logrotate.d/asterisk-callintel on the Asterisk server.
+/var/log/asterisk-callintel/messages /var/log/asterisk-callintel/security {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

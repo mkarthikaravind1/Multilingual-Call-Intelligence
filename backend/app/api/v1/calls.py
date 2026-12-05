@@ -11,6 +11,7 @@ from app.api.dependencies import (
     get_user_repository,
     get_call_customer_service,
     get_call_listing,
+    get_hand_line_scheduler,
     get_line_rate_limit,
     get_call_service,
     get_category_names,
@@ -19,6 +20,7 @@ from app.api.dependencies import (
     get_phone_calls,
     get_workflow_service,
 )
+from app.services.live_analysis_scheduler import LiveAnalysisScheduler
 from app.api.v1.mappers import (
     to_analysis_response,
     to_call_list_response,
@@ -294,6 +296,7 @@ def add_utterance(
     workflow_service: CallWorkflowService = Depends(get_workflow_service),
     category_names=Depends(get_category_names),
     line_limit: LineRateLimit | None = Depends(get_line_rate_limit),
+    scheduler: LiveAnalysisScheduler | None = Depends(get_hand_line_scheduler),
     user: User = Depends(get_call_changer),
 ) -> CallAnalysisResponse:
     if line_limit is not None and not line_limit.allow(user.user_id):
@@ -302,9 +305,13 @@ def add_utterance(
             detail=TOO_MANY_LINES_DETAIL,
             headers={"Retry-After": str(int(LINE_LIMIT_WINDOW_SECONDS))},
         )
-    result = workflow_service.process_utterance(
-        call_id, to_utterance(payload), keep_line_if_analysis_fails=True
-    )
+    if scheduler is not None:
+        # Analysed in the background; the answer is the analysis so far.
+        result = scheduler.process_hand_line(call_id, to_utterance(payload))
+    else:
+        result = workflow_service.process_utterance(
+            call_id, to_utterance(payload), keep_line_if_analysis_fails=True
+        )
     return to_analysis_response(call_id, result, category_names)
 
 @router.get("/{call_id}/analysis", response_model=CallAnalysisResponse)

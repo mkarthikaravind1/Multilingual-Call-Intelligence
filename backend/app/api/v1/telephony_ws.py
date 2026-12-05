@@ -144,6 +144,13 @@ async def telephony_stream(
         logger.warning("Rejected telephony stream for call %r: missing or invalid token", call_id)
         await websocket.close(code=AUTH_FAILED_CLOSE_CODE)
         return
+    # A stream token lasts an hour, so a provider can reconnect during the
+    # call; once the call has ended it opens nothing, so a leaked one is of
+    # no use after the call.
+    if await _call_is_completed(call_id, call_service):
+        logger.warning("Refused a media stream for call %r: the call has ended", call_id)
+        await websocket.close(code=STREAM_CALL_COMPLETED_CLOSE_CODE)
+        return
 
     stream_lock = _StreamLock(getattr(websocket.app.state.services, "live_state_store", None), call_id)
     if not await run_in_threadpool(stream_lock.take):

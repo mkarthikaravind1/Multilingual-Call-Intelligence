@@ -91,6 +91,34 @@ def test_the_complaint_prompt_of_a_padded_call_stays_bounded():
     assert len(prompt) < MAX_PROMPT_TRANSCRIPT_CHARS + 10_000  # the instructions besides
 
 
+def test_the_emerging_theme_prompt_stays_bounded_and_keeps_the_newest_calls():
+    from app.ai.emerging_complaint.llm_provider import LLMEmergingComplaintDiscoveryProvider
+    from app.ai.emerging_complaint.provider import (
+        CallComplaintRecord,
+        EmergingComplaintDiscoveryRequest,
+    )
+
+    def record(n: int) -> CallComplaintRecord:
+        utterances = tuple(
+            Utterance(f"c{n}-u{i}", "my brakes squeak " * 30, SpeakerRole.CUSTOMER, ("en",),
+                      i * 5.0, i * 5.0 + 4.0, 0.9)
+            for i in range(200)
+        )
+        return CallComplaintRecord(
+            call_id=f"CALL-{n:06d}", utterances=utterances, complaint_coverages=()
+        )
+
+    llm = _Recording()
+    LLMEmergingComplaintDiscoveryProvider(llm).discover(
+        EmergingComplaintDiscoveryRequest(call_records=tuple(record(n) for n in range(50)))
+    )
+
+    (prompt,) = llm.prompts
+    assert len(prompt) < MAX_PROMPT_TRANSCRIPT_CHARS + 10_000  # the instructions besides
+    assert "CALL-000000" in prompt and "CALL-000001" in prompt  # the newest are kept
+    assert "CALL-000049" not in prompt
+
+
 # ---- Lines typed per person ----------------------------------------------------
 
 
@@ -169,6 +197,98 @@ def test_the_live_view_counts_typed_lines_too(desk):
             codes.append(answer.get("code", answer["type"]))
 
     assert codes == ["analysis", "analysis", "analysis", "rate_limited"]
+
+
+# ---- Typed lines analysed in the background --------------------------------------------
+
+
+class _CountingComplaints:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def detect(self, conversation):
+        self.calls += 1
+        return []
+
+
+def _background_desk(complaints):
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        hand_lines_per_minute=0,
+        hand_lines_analysed_in_background=True,
+        live_analysis_min_interval_seconds=30.0,
+    )
+    services = build_api_services(complaints, _Neutral(), _NoQuestions(), settings)
+    person = _user("asha")
+    services.user_repository.save(person)
+    client = TestClient(
+        create_app(services), headers={"Authorization": f"Bearer {create_access_token(person)}"}
+    )
+    client.post(BASE, json={"call_id": "asha-call"})
+    return client, services
+
+
+def _until(condition, seconds: float = 5.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return condition()
+
+
+def test_lines_typed_in_quick_succession_cost_one_analysis():
+    complaints = _CountingComplaints()
+    client, services = _background_desk(complaints)
+
+    answers = [
+        client.post(f"{BASE}/asha-call/utterances", json=_line(n)).status_code
+        for n in range(5)
+    ]
+
+    assert answers == [200] * 5
+    assert _until(lambda: complaints.calls >= 1)
+    time.sleep(0.3)
+    # The rest wait for the interval: one follow-up covers all four.
+    assert complaints.calls == 1
+    assert services.hand_line_scheduler is not None
+
+
+def test_a_typed_line_is_stored_before_its_analysis():
+    complaints = _CountingComplaints()
+    client, _ = _background_desk(complaints)
+
+    answer = client.post(f"{BASE}/asha-call/utterances", json=_line(0))
+
+    assert answer.status_code == 200
+    call = client.get(f"{BASE}/asha-call").json()
+    assert [u["utterance_id"] for u in call["utterances"]] == ["line-0"]
+
+
+def test_typed_lines_on_the_live_view_are_analysed_in_the_background_too():
+    complaints = _CountingComplaints()
+    client, services = _background_desk(complaints)
+    person = services.user_repository.get_by_email("asha@example.com")
+    ticket = create_live_call_ticket(person.user_id, "asha-call").token
+
+    with client.websocket_connect(f"{BASE}/asha-call/live?ticket={ticket}") as ws:
+        for n in range(3):
+            ws.send_json({"type": "utterance", **_line(n)})
+            assert ws.receive_json()["type"] == "analysis"
+
+    assert _until(lambda: complaints.calls >= 1)
+    time.sleep(0.3)
+    assert complaints.calls == 1
+
+
+def test_typed_lines_can_still_be_analysed_at_once():
+    complaints = _CountingComplaints()
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, hand_lines_per_minute=0, hand_lines_analysed_in_background=False
+    )
+    services = build_api_services(complaints, _Neutral(), _NoQuestions(), settings)
+
+    assert services.hand_line_scheduler is None
 
 
 def test_the_limit_can_be_turned_off_and_survives_a_store_outage():

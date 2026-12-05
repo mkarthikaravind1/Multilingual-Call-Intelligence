@@ -102,6 +102,84 @@ def test_guessing_one_account_from_many_addresses_is_locked():
     assert throttle.attempt("other@dealer.com", "1.1.1.1") is not None
 
 
+def test_guessing_from_many_addresses_does_not_lock_the_user_out_where_they_signed_in():
+    throttle = _throttle()
+    throttle.attempt(EMAIL, "1.1.1.1").succeeded()  # the user's office
+    for n in range(6):
+        _fail(throttle, EMAIL, f"10.0.0.{n}")
+
+    # Locked for addresses the account was never used from...
+    assert throttle.attempt(EMAIL, "2.2.2.2") is None
+    # ...but not at the office.
+    assert throttle.attempt(EMAIL, "1.1.1.1") is not None
+
+
+def test_a_known_address_still_has_its_own_limit():
+    throttle = _throttle()
+    throttle.attempt(EMAIL, "1.1.1.1").succeeded()
+    _fail(throttle, EMAIL, "1.1.1.1", times=3)
+
+    assert throttle.attempt(EMAIL, "1.1.1.1") is None
+
+
+def test_a_known_addresss_failures_do_not_count_for_the_account():
+    throttle = _throttle()
+    throttle.attempt(EMAIL, "1.1.1.1").succeeded()
+    _fail(throttle, EMAIL, "1.1.1.1", times=2)  # typos at the office
+    throttle.attempt(EMAIL, "1.1.1.1").succeeded()
+    _fail(throttle, EMAIL, "1.1.1.1", times=2)
+    for n in range(3):
+        _fail(throttle, EMAIL, f"10.0.0.{n}")
+
+    # 4 + 3 failures, but only the 3 from elsewhere count for the account (6).
+    assert throttle.attempt(EMAIL, "2.2.2.2") is not None
+
+
+def test_a_known_address_is_forgotten_after_its_time():
+    now = [0.0]
+    store = InMemoryLiveStateStore(clock=lambda: now[0])
+    throttle = LoginThrottle(
+        store,
+        LoginLimits(
+            max_failures_per_email=3,
+            max_failures_per_address=50,
+            max_failures_per_account=5,
+            known_address_seconds=100.0,
+        ),
+    )
+    throttle.attempt(EMAIL, "1.1.1.1").succeeded()
+    now[0] = 101.0
+    for n in range(5):
+        _fail(throttle, EMAIL, f"10.0.0.{n}")
+
+    assert throttle.attempt(EMAIL, "1.1.1.1") is None
+
+
+def test_known_addresses_can_be_turned_off():
+    throttle = LoginThrottle(
+        InMemoryLiveStateStore(),
+        LoginLimits(
+            max_failures_per_email=3,
+            max_failures_per_address=50,
+            max_failures_per_account=5,
+            known_address_seconds=0.0,
+        ),
+    )
+    throttle.attempt(EMAIL, "1.1.1.1").succeeded()
+    for n in range(5):
+        _fail(throttle, EMAIL, f"10.0.0.{n}")
+
+    assert throttle.attempt(EMAIL, "1.1.1.1") is None
+
+
+def test_the_known_address_list_never_holds_the_email():
+    store = InMemoryLiveStateStore()
+    LoginThrottle(store).attempt(EMAIL, "1.1.1.1").succeeded()
+
+    assert any(key.startswith("login_known:") for key in store._values)
+    assert all("agent" not in key for key in store._values)
+
+
 def test_an_address_guessing_many_accounts_is_locked():
     throttle = _throttle()
     for n in range(5):
@@ -121,9 +199,15 @@ def test_a_success_clears_this_addresses_failures_and_takes_its_attempt_back():
     # Three more failures are allowed again from this address...
     _fail(throttle, EMAIL, "1.1.1.1", times=3)
     assert throttle.attempt(EMAIL, "1.1.1.1") is None
-    # ...and the account and the address still count the earlier failures.
-    counts = sorted(int(value) for value, _ in (v for v in store._values.values()))
-    assert counts == [3, 5, 5]
+    # ...and the address still counts the earlier failures. The account
+    # keeps its 2 earlier failures; the later ones are from an address the
+    # user signed in from, which does not count for the account.
+    counts = sorted(
+        int(value)
+        for key, (value, _) in store._values.items()
+        if key.startswith("login_failures:")
+    )
+    assert counts == [2, 3, 5]
 
 
 def test_attempts_at_the_same_moment_cannot_slip_past_the_limit():

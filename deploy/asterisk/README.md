@@ -14,7 +14,8 @@ Plivo stays available: `TELEPHONY_PROVIDER` chooses between them.
    ```
 
 2. In `deploy/.env.production`, set `TELEPHONY_PROVIDER=asterisk`, remove the
-   Plivo account lines, and fill in the "Telephony (Asterisk)" block.
+   Plivo account lines, and fill in the "Telephony (Asterisk)" block, including
+   `SIP_ALLOWED_NETWORKS` (see "SIP hardening" below).
 3. Give each executive a dial target in User Management, such as
    `sip:1002@pbx.example.com`. The host must equal `SIP_DOMAIN`.
 4. Start the stack with the Asterisk profile:
@@ -33,6 +34,36 @@ Plivo stays available: `TELEPHONY_PROVIDER` chooses between them.
 | 40000–40199 | UDP | Nobody. The bridge listens on 127.0.0.1 |
 
 Never open 5060 to the whole internet: SIP scanners find it within minutes.
+
+### SIP hardening
+
+Three layers, each working without the others:
+
+1. **The firewall** above (the AWS security group), so that only the trunk's
+   and the softphones' networks reach 5060.
+2. **`SIP_ALLOWED_NETWORKS`** (required): Asterisk itself answers only these
+   networks and drops everything else, even if the firewall is opened by
+   mistake. Give the carrier's signalling addresses (ask the carrier) and the
+   office networks the softphones use, for example
+   `SIP_ALLOWED_NETWORKS=198.51.100.0/24,203.0.113.7/32`. Asterisk refuses to
+   start without it. `any` turns the list off, for a local test only.
+3. **fail2ban** on the server blocks an address after 5 failed sign-ins or
+   refused requests in 10 minutes, for a day. Asterisk writes its logs to
+   `/var/log/asterisk-callintel` on the server for this. Once, on the server:
+
+   ```bash
+   sudo apt install fail2ban
+   sudo cp deploy/asterisk/fail2ban/asterisk-callintel.conf /etc/fail2ban/jail.d/
+   sudo cp deploy/asterisk/fail2ban/logrotate-asterisk-callintel /etc/logrotate.d/asterisk-callintel
+   sudo systemctl reload fail2ban
+   sudo fail2ban-client status asterisk-callintel
+   ```
+
+   Add the carrier's addresses to `ignoreip` in the jail, so a misconfigured
+   trunk is never blocked.
+
+Not covered yet: encrypted SIP (TLS) and audio (SRTP). Both need a
+certificate and matching softphone and carrier settings.
 
 ### SIP trunk
 
@@ -68,6 +99,8 @@ This uses Ubuntu 26.04 in WSL, one laptop and one phone on the same Wi-Fi.
    export SIP_PORT=5062
    export ARI_USERNAME=bridge ARI_PASSWORD=$(openssl rand -hex 16)
    export SOFTPHONES="1001:$(openssl rand -hex 8):+919800000001,1002:$(openssl rand -hex 8)"
+   # Your Wi-Fi network (the phone's), not the whole internet.
+   export SIP_ALLOWED_NETWORKS=192.168.0.0/16
    sudo -E sh deploy/asterisk/render-config.sh /etc/asterisk
    sudo chown -R asterisk:asterisk /etc/asterisk
    sudo systemctl restart asterisk

@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import secrets
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -15,6 +16,10 @@ logger = logging.getLogger(__name__)
 
 SIGNATURE_HEADER = "X-Bridge-Signature"
 TIMESTAMP_HEADER = "X-Bridge-Timestamp"
+# A new random value on every request the bridge sends (retries included),
+# signed with it: the backend refuses one it has seen, so a captured request
+# cannot be sent again while its timestamp is still accepted.
+NONCE_HEADER = "X-Bridge-Nonce"
 
 _WEBHOOK_PATH = "/api/v1/telephony/asterisk"
 # A caller is waiting: the backend gets little time before the fallback.
@@ -31,8 +36,19 @@ _RETRY_BASE_SECONDS = 0.5
 def compute_signature(
     secret: str, timestamp: str, path: str, params: Mapping[str, str]
 ) -> str:
-    """The formula is in backend/app/telephony/asterisk/signature.py as well."""
+    """How the backend signs its commands to the bridge. The formula is in
+    backend/app/telephony/asterisk/signature.py as well."""
     message = f"{timestamp}.{path}.{urlencode(sorted(params.items()))}"
+    return hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
+
+
+def compute_request_signature(
+    secret: str, timestamp: str, nonce: str, path: str, params: Mapping[str, str]
+) -> str:
+    """How the bridge signs its requests to the backend: as commands are,
+    with the request's nonce after the timestamp. The formula is in
+    backend/app/telephony/asterisk/signature.py as well."""
+    message = f"{timestamp}.{nonce}.{path}.{urlencode(sorted(params.items()))}"
     return hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
 
 
@@ -55,12 +71,14 @@ class BackendClient:
         secret: str,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.time,
+        nonce: Callable[[], str] = lambda: secrets.token_hex(16),
     ) -> None:
         self._http = http
         self._base_url = base_url.rstrip("/")
         self._secret = secret
         self._sleep = sleep
         self._clock = clock
+        self._nonce = nonce
 
     async def answer(self, call_id: str, from_address: str, to_number: str) -> CallPlan | None:
         """Who to ring for this call. Asking again for the same call is safe
@@ -115,10 +133,13 @@ class BackendClient:
             if attempt:
                 await self._sleep(_RETRY_BASE_SECONDS * 2 ** (attempt - 1))
             timestamp = str(int(self._clock()))
+            # A new one for each attempt: the backend may have seen the last.
+            nonce = self._nonce()
             headers = {
                 TIMESTAMP_HEADER: timestamp,
-                SIGNATURE_HEADER: compute_signature(
-                    self._secret, timestamp, urlsplit(url).path, params
+                NONCE_HEADER: nonce,
+                SIGNATURE_HEADER: compute_request_signature(
+                    self._secret, timestamp, nonce, urlsplit(url).path, params
                 ),
             }
             try:

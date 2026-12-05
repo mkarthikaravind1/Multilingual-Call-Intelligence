@@ -13,6 +13,13 @@ from its first failure:
 - one address, any email (LOGIN_MAX_FAILURES_PER_ADDRESS): one address
   trying many accounts.
 
+An address the user has signed in from (in the last
+LOGIN_KNOWN_ADDRESS_DAYS) is a known address for that account: its attempts
+skip the account-wide count. Someone who guesses from many addresses can
+then lock the account only for addresses it was never used from; the real
+user at their usual office or home still gets in. The other two counts
+apply to known addresses as to any.
+
 An attempt is counted BEFORE its password is checked, in one atomic step
 per count, and refused when that goes over a limit: requests sent at the
 same moment cannot all slip past a check that has not seen the others'
@@ -38,15 +45,25 @@ class LoginLimits:
     max_failures_per_address: int = 20
     max_failures_per_account: int = 30
     window_seconds: float = 900.0
+    # How long an address the user signed in from stays known; 0: never.
+    known_address_seconds: float = 30 * 86400.0
 
 
 class LoginAttempt:
     """One sign-in attempt that was let through. Its failure is already
     counted; call succeeded() when the password was right."""
 
-    def __init__(self, store: LiveStateStore | None, keys: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        store: LiveStateStore | None,
+        keys: tuple[str, ...] = (),
+        known_key: str | None = None,
+        known_seconds: float = 0.0,
+    ) -> None:
         self._store = store
         self._keys = keys
+        self._known_key = known_key
+        self._known_seconds = known_seconds
 
     def succeeded(self) -> None:
         """A correct password: this attempt was no failure. The email's
@@ -62,6 +79,12 @@ class LoginAttempt:
                 self._store.decrement(key)
         except Exception:
             logger.exception("Could not clear sign-in failures")
+        if self._known_key is not None and self._known_seconds > 0:
+            try:
+                # Kept for known_seconds from the latest sign-in.
+                self._store.set_json(self._known_key, True, ttl_seconds=self._known_seconds)
+            except Exception:
+                logger.exception("Could not remember a sign-in address")
 
 
 class LoginThrottle:
@@ -73,14 +96,14 @@ class LoginThrottle:
         """Count a sign-in attempt; None when it must be refused (too many
         failures). If the store cannot be reached the attempt is let
         through (and logged): an outage must not lock everyone out."""
-        counts = [
-            (_pair_key(email, address), self._limits.max_failures_per_email),
-            (_email_key(email), self._limits.max_failures_per_account),
-        ]
-        if address is not None:
-            counts.append((_address_key(address), self._limits.max_failures_per_address))
+        known_key = None if address is None else _known_key(email, address)
         counted: list[str] = []
         try:
+            counts = [(_pair_key(email, address), self._limits.max_failures_per_email)]
+            if known_key is None or self._store.get_json(known_key) is None:
+                counts.append((_email_key(email), self._limits.max_failures_per_account))
+            if address is not None:
+                counts.append((_address_key(address), self._limits.max_failures_per_address))
             over = False
             for key, limit in counts:
                 count = self._store.increment(key, self._limits.window_seconds)
@@ -93,7 +116,9 @@ class LoginThrottle:
         except Exception:
             logger.exception("Could not count a sign-in attempt; allowing it")
             return LoginAttempt(None)
-        return LoginAttempt(self._store, tuple(counted))
+        return LoginAttempt(
+            self._store, tuple(counted), known_key, self._limits.known_address_seconds
+        )
 
     @property
     def window_seconds(self) -> float:
@@ -111,6 +136,10 @@ def _pair_key(email: str, address: str | None) -> str:
 
 def _email_key(email: str) -> str:
     return f"login_failures:email:{_digest(email)}"
+
+
+def _known_key(email: str, address: str) -> str:
+    return f"login_known:{_digest(email)}:{address}"
 
 
 def _address_key(address: str) -> str:

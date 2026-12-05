@@ -9,3 +9,6 @@ that need a setting pass it explicitly (Settings(_env_file=None, ...)).
 import os
 
 os.environ["APP_ENV_FILE"] = ""
+# Most tests check the analysis a typed line gets in its own answer, so typed
+# lines are analysed at once here; tests of the background path turn it on.
+os.environ["HAND_LINES_ANALYSED_IN_BACKGROUND"] = "false"

@@ -255,8 +255,26 @@ def _build_pyannote_diarization(
         model=settings.pyannote_model,
         token=settings.huggingface_token or None,
         cpu_threads=settings.diarization_cpu_threads,
-        revision=settings.pyannote_model_revision or None,
+        revision=pyannote_revision(settings),
     )
+
+
+# The commit of DEFAULT_PYANNOTE_MODEL this project was tested with.
+DEFAULT_PYANNOTE_MODEL = "pyannote/speaker-diarization-community-1"
+DEFAULT_PYANNOTE_REVISION = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
+
+
+def pyannote_revision(settings: Settings) -> str | None:
+    """PYANNOTE_MODEL_REVISION; unset, the tested commit of the default
+    model (another model has none: its latest); "latest": the latest."""
+    revision = settings.pyannote_model_revision.strip()
+    if revision.lower() == "latest":
+        return None
+    if revision:
+        return revision
+    if settings.pyannote_model.strip() == DEFAULT_PYANNOTE_MODEL:
+        return DEFAULT_PYANNOTE_REVISION
+    return None
 
 
 _DIARIZATION_PROVIDER_BUILDERS: dict[

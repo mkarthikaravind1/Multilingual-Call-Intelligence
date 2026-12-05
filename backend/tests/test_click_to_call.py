@@ -35,7 +35,7 @@ from app.telephony.asterisk.control import BridgeCallControl, CallControlError
 from app.telephony.asterisk.signature import (
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
-    validate_signature,
+    compute_signature,
 )
 from app.telephony.provider import InboundCallEvent
 
@@ -315,8 +315,9 @@ def test_commands_are_signed_as_the_bridge_expects():
         "To": CUSTOMER,
         "DialTimeout": "25",
     }
-    assert validate_signature(
-        SECRET, seen["headers"], "http://bridge:8099/control/calls", seen["form"]
+    # Commands carry no nonce: the bridge remembers their signatures.
+    assert seen["headers"][SIGNATURE_HEADER] == compute_signature(
+        SECRET, seen["headers"][TIMESTAMP_HEADER], "/control/calls", seen["form"]
     )
 
 

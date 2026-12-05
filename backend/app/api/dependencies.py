@@ -12,6 +12,7 @@ from app.services.ai_log import AiLog
 from app.services.audit_log import AuditLog
 from app.services.auth_service import AuthService
 from app.services.line_rate_limit import LineRateLimit
+from app.services.live_analysis_scheduler import LiveAnalysisScheduler
 from app.services.login_throttle import LoginThrottle
 from app.services.call_alerts import CallAlertService, QuestionOutcomeRepository
 from app.services.call_indicators import CallIndicators
@@ -62,6 +63,8 @@ class ApiServices:
     login_throttle: LoginThrottle | None = None
     # Limits lines typed into calls per person; None: no limit.
     line_rate_limit: LineRateLimit | None = None
+    # Analyses hand-typed lines in the background; None: at once.
+    hand_line_scheduler: LiveAnalysisScheduler | None = None
     user_repository: UserRepository | None = None
 
     telephony_provider: TelephonyProvider | None = None
@@ -279,7 +282,12 @@ def get_live_call_handler(connection: HTTPConnection) -> LiveCallHandler:
         services.call_service,
         services.workflow_service,
         get_category_names(connection),
+        hand_line_scheduler=get_hand_line_scheduler(connection),
     )
+
+
+def get_hand_line_scheduler(connection: HTTPConnection) -> LiveAnalysisScheduler | None:
+    return getattr(connection.app.state.services, "hand_line_scheduler", None)
 
 
 def get_auth_service(request: Request) -> AuthService:

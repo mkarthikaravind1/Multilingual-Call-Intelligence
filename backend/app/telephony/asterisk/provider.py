@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.core.config import Settings, get_settings
+from app.telephony.asterisk.signature import MAX_AGE_SECONDS, NONCE_HEADER
 from app.telephony.asterisk.signature import validate_signature as _validate_bridge_signature
 from app.telephony.plivo.provider import parse_plivo_media_stream_event
 from app.telephony.provider import (
@@ -63,10 +64,13 @@ class AsteriskTelephonyProvider(TelephonyProvider):
     ) -> bool:
         return _validate_bridge_signature(self._secret, headers, url, params)
 
-    # No replay_key: the bridge signs the time to the second but no nonce,
-    # so a genuine request repeated within the same second (an answer asked
-    # for again) has the same signature as a copy. Its signatures are
-    # refused after MAX_AGE_SECONDS, and it reaches the backend over https.
+    # A request's timestamp is accepted MAX_AGE_SECONDS either side of now.
+    replay_window_seconds = 2.0 * MAX_AGE_SECONDS
+
+    def replay_key(self, headers: Mapping[str, str]) -> str | None:
+        """The bridge's nonce, new on every request (a retry included), so a
+        copy of a signed request is refused (see _check_webhook)."""
+        return headers.get(NONCE_HEADER) or None
 
     def parse_inbound_call(self, params: Mapping[str, str]) -> InboundCallEvent:
         return InboundCallEvent(

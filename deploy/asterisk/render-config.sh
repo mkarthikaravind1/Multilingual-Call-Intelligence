@@ -11,6 +11,10 @@
 # SIP_LOCAL_NET  the private network behind that NAT (default 172.16.0.0/12)
 # TRUNK_HOST   the carrier's SIP server; TRUNK_USERNAME and TRUNK_PASSWORD
 #              when the carrier asks this server to register
+# SIP_ALLOWED_NETWORKS  required: comma-separated networks (192.0.2.0/24) whose
+#              SIP requests are answered, the trunk's and the softphones';
+#              all others are dropped. "any" answers every network (a local
+#              test only: SIP scanners find an open server within minutes).
 set -eu
 
 output=${1:?usage: render-config.sh OUTPUT_FOLDER}
@@ -39,6 +43,7 @@ check_password() {
 : "${TRUNK_HOST=}"
 : "${TRUNK_USERNAME=}"
 : "${TRUNK_PASSWORD=}"
+: "${SIP_ALLOWED_NETWORKS=}"
 
 case $ARI_USERNAME in
     *[!A-Za-z0-9_-]*) fail "ARI_USERNAME may only use letters, digits, _ and -" ;;
@@ -48,6 +53,32 @@ case $SIP_PORT in
     '' | *[!0-9]*) fail "SIP_PORT must be a port number" ;;
 esac
 [ -n "$SOFTPHONES$TRUNK_HOST" ] || fail "set SOFTPHONES or TRUNK_HOST: nothing could make a call"
+
+# Only the listed networks may send SIP requests (res_pjsip_acl).
+acl_lines=""
+allowed=$(printf '%s' "$SIP_ALLOWED_NETWORKS" | tr -d ' ')
+case $allowed in
+    '') fail "set SIP_ALLOWED_NETWORKS to the trunk's and the softphones' networks (or \"any\" for a local test)" ;;
+    any) echo "render-config: warning: SIP_ALLOWED_NETWORKS=any answers SIP from every network" >&2 ;;
+    *)
+        acl_lines="
+[sip-acl]
+type=acl
+deny=0.0.0.0/0.0.0.0
+permit=127.0.0.1/32"
+        old_ifs=$IFS
+        IFS=,
+        for network in $allowed; do
+            [ -n "$network" ] || continue
+            case $network in
+                *[!0-9./]* | */*/* | .* | */) fail "SIP_ALLOWED_NETWORKS: '$network' is not an IPv4 address or network" ;;
+            esac
+            acl_lines="$acl_lines
+permit=$network"
+        done
+        IFS=$old_ifs
+        ;;
+esac
 
 mkdir -p "$output"
 cp "$here"/config/*.conf "$output"/
@@ -79,6 +110,7 @@ fi
 [global]
 type=global
 user_agent=Call Intelligence PBX
+$acl_lines
 
 [transport-udp]
 type=transport

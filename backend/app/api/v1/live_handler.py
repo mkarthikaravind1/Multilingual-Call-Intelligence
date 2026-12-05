@@ -17,6 +17,7 @@ from app.domain.user import User
 from app.services.call_service import CallService
 from app.services.call_workflow_service import CallWorkflowService
 from app.services.conversation_service import ConversationNotFoundError
+from app.services.live_analysis_scheduler import LiveAnalysisScheduler
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +28,12 @@ class LiveCallHandler:
         call_service: CallService,
         workflow_service: CallWorkflowService,
         category_names: Callable[[str], str] | None = None,
+        hand_line_scheduler: LiveAnalysisScheduler | None = None,
     ) -> None:
         self._call_service = call_service
         self._workflow_service = workflow_service
+        # Analyses typed lines in the background; None: at once.
+        self._hand_line_scheduler = hand_line_scheduler
         # A complaint category's stored name -> the one it has now.
         self._category_names = category_names
 
@@ -91,9 +95,14 @@ class LiveCallHandler:
                 return _error(call_id, LiveErrorCode.FORBIDDEN, CALL_CHANGE_FORBIDDEN_DETAIL)
 
         try:
-            result = self._workflow_service.process_utterance(
-                call_id, to_utterance(message)
-            )
+            if self._hand_line_scheduler is not None:
+                result = self._hand_line_scheduler.process_hand_line(
+                    call_id, to_utterance(message)
+                )
+            else:
+                result = self._workflow_service.process_utterance(
+                    call_id, to_utterance(message)
+                )
         except ConversationNotFoundError as exc:
             return _error(call_id, LiveErrorCode.CALL_NOT_FOUND, str(exc))
         except ConversationAlreadyCompletedError:
