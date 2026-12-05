@@ -2,6 +2,12 @@
 # The ML stack for local speaker diarization (pyannote/torch) lives in
 # requirements-diarization.txt and is only needed with
 # DIARIZATION_PROVIDER=pyannote. Tests: requirements-dev.txt.
+#
+# The image installs requirements-api.lock: these and all their own
+# dependencies, each pinned to its file hashes. After changing this file,
+# regenerate it with Python 3.12 (CI checks that it is current):
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url
+#     --output-file requirements-api.lock requirements-api.txt
 fastapi==0.141.1
 starlette==1.7.0
 uvicorn==0.54.0

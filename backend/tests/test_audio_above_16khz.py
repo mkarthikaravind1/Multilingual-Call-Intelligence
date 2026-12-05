@@ -105,7 +105,7 @@ def test_a_48_khz_stream_reaches_the_recogniser_as_16_khz(monkeypatch):
             json.dumps(
                 {
                     "event": "start",
-                    "start": {"mediaFormat": {"encoding": "audio/x-l16", "sampleRate": 48000}},
+                    "start": {"callId": "uuid-48k", "mediaFormat": {"encoding": "audio/x-l16", "sampleRate": 48000}},
                 }
             )
         )

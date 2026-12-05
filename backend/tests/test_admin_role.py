@@ -365,3 +365,39 @@ def test_a_call_an_admin_took_in_the_past_stays_theirs_in_the_list(api):
     ).json()["items"]
 
     assert (listed["call_id"], listed["executive_name"]) == ("old-call", "admin-1@example.com")
+
+
+# ---- An invalid value is 422, a conflict 409 (NEW-02) ----
+
+
+def _create(api: _Api, admin: dict[str, str], **fields):
+    body = {"email": "new@example.com", "password": "a-long-password", "role": "ICR"}
+    body.update(fields)
+    return api.client.post("/api/v1/admin/users", json=body, headers=admin)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"password": "short"},
+        {"password": "Brake-pad-7" * 8},  # over 72 bytes
+        {"dial_target": "not a number"},
+    ],
+)
+def test_a_value_that_can_never_be_accepted_is_unprocessable(api, fields):
+    admin = api.user("admin-1", UserRole.ADMIN)
+
+    response = _create(api, admin, **fields)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]
+
+
+def test_a_dial_target_someone_else_has_is_a_conflict(api):
+    admin = api.user("admin-1", UserRole.ADMIN)
+    assert _create(api, admin, dial_target="+919800000001").status_code == 201
+
+    response = _create(api, admin, email="other@example.com", dial_target="+919800000001")
+
+    assert response.status_code == 409
+    assert "already the dial target" in response.json()["detail"]

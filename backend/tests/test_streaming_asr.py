@@ -328,7 +328,7 @@ def _stream_call(monkeypatch, sarvam: ScriptedSarvam, audio: bytes, call_uuid: s
             json.dumps(
                 {
                     "event": "start",
-                    "start": {"mediaFormat": {"encoding": "audio/x-l16", "sampleRate": RATE}},
+                    "start": {"callId": call_uuid, "mediaFormat": {"encoding": "audio/x-l16", "sampleRate": RATE}},
                 }
             )
         )

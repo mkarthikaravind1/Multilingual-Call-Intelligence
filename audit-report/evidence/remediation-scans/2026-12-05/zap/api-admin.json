@@ -1,0 +1,3143 @@
+{
+	"@programName": "ZAP",
+	"@version": "2.17.1",
+	"@generated": "Sat, 5 Dec 2026 16:20:07",
+	"created": "2026-12-05T16:20:07.826299193Z",
+	"insights":[
+		{
+			"level": "Medium",
+			"reason": "Exceeded High",
+			"site": "http://web",
+			"key": "insight.code.4xx",
+			"description": "Percentage of responses with status code 4xx",
+			"statistic": "98"
+		},
+		{
+			"level": "Low",
+			"reason": "Warning",
+			"site": "",
+			"key": "insight.log.error",
+			"description": "ZAP errors logged - see the zap.log file for details",
+			"statistic": "89"
+		},
+		{
+			"level": "Low",
+			"reason": "Warning",
+			"site": "",
+			"key": "insight.log.warn",
+			"description": "ZAP warnings logged - see the zap.log file for details",
+			"statistic": "45"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "",
+			"key": "insight.network.failure",
+			"description": "Percentage of network failures",
+			"statistic": "1"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.code.2xx",
+			"description": "Percentage of responses with status code 2xx",
+			"statistic": "1"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.code.5xx",
+			"description": "Percentage of responses with status code 5xx",
+			"statistic": "8"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.endpoint.ctype.application/json",
+			"description": "Percentage of endpoints with content type application/json",
+			"statistic": "92"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.endpoint.ctype.text/html",
+			"description": "Percentage of endpoints with content type text/html",
+			"statistic": "7"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.endpoint.method.GET",
+			"description": "Percentage of endpoints with method GET",
+			"statistic": "65"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.endpoint.method.PATCH",
+			"description": "Percentage of endpoints with method PATCH",
+			"statistic": "4"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.endpoint.method.POST",
+			"description": "Percentage of endpoints with method POST",
+			"statistic": "26"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.endpoint.method.PUT",
+			"description": "Percentage of endpoints with method PUT",
+			"statistic": "2"
+		},
+		{
+			"level": "Info",
+			"reason": "Informational",
+			"site": "http://web",
+			"key": "insight.endpoint.total",
+			"description": "Count of total endpoints",
+			"statistic": "276"
+		},
+		{
+			"level": "Info",
+			"reason": "Exceeded Low",
+			"site": "http://web",
+			"key": "insight.response.slow",
+			"description": "Percentage of slow responses",
+			"statistic": "6"
+		}
+	],
+	"site":[ 
+		{
+			"@name": "http://web",
+			"@host": "web",
+			"@port": "80",
+			"@ssl": "false",
+			"alerts": [ 
+				{
+					"pluginid": "100000",
+					"alertRef": "100000-2",
+					"alert": "A Server Error response code was returned by the server",
+					"name": "A Server Error response code was returned by the server",
+					"riskcode": "1",
+					"confidence": "3",
+					"riskdesc": "Low (High)",
+					"desc": "<p>A response code of 503 was returned by the server.</p><p>This may indicate that the application is failing to handle unexpected input correctly.</p><p>Raised by the 'Alert on HTTP Response Code Error' script</p>",
+					"instances":[ 
+						{
+							"id": "35",
+							"uri": "http://web/api/v1/telephony/asterisk/answer",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/answer",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "17320",
+							"uri": "http://web/api/v1/telephony/asterisk/answer/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/answer\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "36",
+							"uri": "http://web/api/v1/telephony/asterisk/dial",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/dial",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "17312",
+							"uri": "http://web/api/v1/telephony/asterisk/dial/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/dial\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "37",
+							"uri": "http://web/api/v1/telephony/asterisk/status",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/status",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "17325",
+							"uri": "http://web/api/v1/telephony/asterisk/status/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/status\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "32",
+							"uri": "http://web/api/v1/telephony/plivo/answer",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/answer",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "17316",
+							"uri": "http://web/api/v1/telephony/plivo/answer/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/answer\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "33",
+							"uri": "http://web/api/v1/telephony/plivo/dial",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/dial",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "17318",
+							"uri": "http://web/api/v1/telephony/plivo/dial/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/dial\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "34",
+							"uri": "http://web/api/v1/telephony/plivo/status",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/status",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						},
+						{
+							"id": "17323",
+							"uri": "http://web/api/v1/telephony/plivo/status/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/status\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "503",
+							"otherinfo": ""
+						}
+					],
+					"count": "12",
+					"systemic": false,
+					"solution": "",
+					"otherinfo": "",
+					"reference": "",
+					"cweid": "388",
+					"wascid": "20",
+					"sourceid": "59"
+				},
+				{
+					"pluginid": "10096",
+					"alertRef": "10096",
+					"alert": "Timestamp Disclosure - Unix",
+					"name": "Timestamp Disclosure - Unix",
+					"riskcode": "1",
+					"confidence": "1",
+					"riskdesc": "Low (Low)",
+					"desc": "<p>A timestamp was disclosed by the application/web server. - Unix</p>",
+					"instances":[ 
+						{
+							"id": "622",
+							"uri": "http://web/api/v1/admin/users",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "1796487306",
+							"otherinfo": "1796487306, which evaluates to: 2026-12-05 16:15:06."
+						},
+						{
+							"id": "623",
+							"uri": "http://web/api/v1/admin/users",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "1796487330",
+							"otherinfo": "1796487330, which evaluates to: 2026-12-05 16:15:30."
+						},
+						{
+							"id": "844",
+							"uri": "http://web/api/v1/admin/post-call/repair",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/post-call\/repair",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "1796487514",
+							"otherinfo": "1796487514, which evaluates to: 2026-12-05 16:18:34."
+						}
+					],
+					"count": "3",
+					"systemic": false,
+					"solution": "<p>Manually confirm that the timestamp data is not sensitive, and that the data cannot be aggregated to disclose exploitable patterns.</p>",
+					"otherinfo": "<p>1796487306, which evaluates to: 2026-12-05 16:15:06.</p>",
+					"reference": "<p>https://cwe.mitre.org/data/definitions/200.html</p>",
+					"cweid": "497",
+					"wascid": "13",
+					"sourceid": "81"
+				},
+				{
+					"pluginid": "100001",
+					"alertRef": "100001",
+					"alert": "Unexpected Content-Type was returned",
+					"name": "Unexpected Content-Type was returned",
+					"riskcode": "1",
+					"confidence": "3",
+					"riskdesc": "Low (High)",
+					"desc": "<p>A Content-Type of text/html was returned by the server.</p><p>This is not one of the types expected to be returned by an API.</p><p>Raised by the 'Alert on Unexpected Content Types' script</p>",
+					"instances":[ 
+						{
+							"id": "132",
+							"uri": "http://web",
+							"nodeName": "http:\/\/web",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "17303",
+							"uri": "http://web/",
+							"nodeName": "http:\/\/web\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "82",
+							"uri": "http://web/3202369482204905068",
+							"nodeName": "http:\/\/web\/3202369482204905068",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "83",
+							"uri": "http://web/7959422710769245629",
+							"nodeName": "http:\/\/web\/7959422710769245629",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "133",
+							"uri": "http://web/api",
+							"nodeName": "http:\/\/web\/api",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "539",
+							"uri": "http://web/health",
+							"nodeName": "http:\/\/web\/health",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "17445",
+							"uri": "http://web/health/",
+							"nodeName": "http:\/\/web\/health\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "129",
+							"uri": "http://web/health/482830149473554340",
+							"nodeName": "http:\/\/web\/health\/482830149473554340",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "128",
+							"uri": "http://web/health/6006027407758866083",
+							"nodeName": "http:\/\/web\/health\/6006027407758866083",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "80",
+							"uri": "http://web/health/live",
+							"nodeName": "http:\/\/web\/health\/live",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "17448",
+							"uri": "http://web/health/live/",
+							"nodeName": "http:\/\/web\/health\/live\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "17446",
+							"uri": "http://web/health/ready/",
+							"nodeName": "http:\/\/web\/health\/ready\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "81",
+							"uri": "http://web/metrics",
+							"nodeName": "http:\/\/web\/metrics",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "17450",
+							"uri": "http://web/metrics/",
+							"nodeName": "http:\/\/web\/metrics\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "12859",
+							"uri": "http://web/computeMetadata/v1/",
+							"nodeName": "http:\/\/web\/computeMetadata\/v1\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "12855",
+							"uri": "http://web/latest/meta-data/",
+							"nodeName": "http:\/\/web\/latest\/meta-data\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "12878",
+							"uri": "http://web/metadata/instance",
+							"nodeName": "http:\/\/web\/metadata\/instance ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "12880",
+							"uri": "http://web/metadata/v1",
+							"nodeName": "http:\/\/web\/metadata\/v1 ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "12863",
+							"uri": "http://web/opc/v1/instance/",
+							"nodeName": "http:\/\/web\/opc\/v1\/instance\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "12870",
+							"uri": "http://web/opc/v2/instance/",
+							"nodeName": "http:\/\/web\/opc\/v2\/instance\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						},
+						{
+							"id": "12882",
+							"uri": "http://web/openstack/latest/meta_data.json",
+							"nodeName": "http:\/\/web\/openstack\/latest\/meta_data.json ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "text/html",
+							"otherinfo": ""
+						}
+					],
+					"count": "21",
+					"systemic": false,
+					"solution": "",
+					"otherinfo": "",
+					"reference": "",
+					"cweid": "-1",
+					"wascid": "-1",
+					"sourceid": "237"
+				},
+				{
+					"pluginid": "100000",
+					"alertRef": "100000-1",
+					"alert": "A Client Error response code was returned by the server",
+					"name": "A Client Error response code was returned by the server",
+					"riskcode": "0",
+					"confidence": "3",
+					"riskdesc": "Informational (High)",
+					"desc": "<p>A response code of 404 was returned by the server.</p><p>This may indicate that the application is failing to handle unexpected input correctly.</p><p>Raised by the 'Alert on HTTP Response Code Error' script</p>",
+					"instances":[ 
+						{
+							"id": "17305",
+							"uri": "http://web/api/",
+							"nodeName": "http:\/\/web\/api\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "84",
+							"uri": "http://web/api/3511668796537464502",
+							"nodeName": "http:\/\/web\/api\/3511668796537464502",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "135",
+							"uri": "http://web/api/v1",
+							"nodeName": "http:\/\/web\/api\/v1",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17314",
+							"uri": "http://web/api/v1/",
+							"nodeName": "http:\/\/web\/api\/v1\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "85",
+							"uri": "http://web/api/v1/5390189956089538498",
+							"nodeName": "http:\/\/web\/api\/v1\/5390189956089538498",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "147",
+							"uri": "http://web/api/v1/admin",
+							"nodeName": "http:\/\/web\/api\/v1\/admin",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17321",
+							"uri": "http://web/api/v1/admin/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "86",
+							"uri": "http://web/api/v1/admin/5572961352250216242",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/5572961352250216242",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "59",
+							"uri": "http://web/api/v1/admin/ai-log?call_id=&task=&outcome=&started_from=&started_to=&limit=50&offset=0",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/ai-log (call_id,limit,offset,outcome,started_from,started_to,task)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "87",
+							"uri": "http://web/api/v1/admin/ai-log/3601018123628835176",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/ai-log\/3601018123628835176",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "60",
+							"uri": "http://web/api/v1/admin/ai-log/entry_id",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/ai-log\/entry_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17352",
+							"uri": "http://web/api/v1/admin/ai-log/entry_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/ai-log\/entry_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "58",
+							"uri": "http://web/api/v1/admin/audit-log?user_id=&action=&succeeded=&target_id=&occurred_from=&occurred_to=&limit=50&offset=0",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/audit-log (action,limit,occurred_from,occurred_to,offset,succeeded,target_id,user_id)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "88",
+							"uri": "http://web/api/v1/admin/complaint-categories/2238934653005264045",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/complaint-categories\/2238934653005264045",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "19552",
+							"uri": "http://web/api/v1/admin/complaint-categories/actuator/health",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/complaint-categories\/actuator\/health",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "89",
+							"uri": "http://web/api/v1/admin/data-safety/3010000923169970674",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/data-safety\/3010000923169970674",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "90",
+							"uri": "http://web/api/v1/admin/locations/4525706410201513902",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/locations\/4525706410201513902",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "91",
+							"uri": "http://web/api/v1/admin/post-call/738846257931629934",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/post-call\/738846257931629934",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "200",
+							"uri": "http://web/api/v1/admin/post-call/call_id",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/post-call\/call_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17345",
+							"uri": "http://web/api/v1/admin/post-call/call_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/post-call\/call_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "92",
+							"uri": "http://web/api/v1/admin/post-call/call_id/6035245998805559778",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/post-call\/call_id\/6035245998805559778",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "93",
+							"uri": "http://web/api/v1/admin/users/2040990144947228039",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/2040990144947228039",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "209",
+							"uri": "http://web/api/v1/admin/users/user_id",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "17350",
+							"uri": "http://web/api/v1/admin/users/user_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "94",
+							"uri": "http://web/api/v1/admin/users/user_id/3776901852902583704",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id\/3776901852902583704",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "216",
+							"uri": "http://web/api/v1/auth",
+							"nodeName": "http:\/\/web\/api\/v1\/auth",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17348",
+							"uri": "http://web/api/v1/auth/",
+							"nodeName": "http:\/\/web\/api\/v1\/auth\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "95",
+							"uri": "http://web/api/v1/auth/1643136024034279576",
+							"nodeName": "http:\/\/web\/api\/v1\/auth\/1643136024034279576",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "0",
+							"uri": "http://web/api/v1/calls?limit=20&offset=0&status=%5B%5D&high_escalation=false&customer=&phone=9999999999&started_from=&started_to=&resolved_from=&resolved_to=&location_id=&executive_user_id=&direction=&negative_tone=false",
+							"nodeName": "http:\/\/web\/api\/v1\/calls (customer,direction,executive_user_id,high_escalation,limit,location_id,negative_tone,offset,phone,resolved_from,resolved_to,started_from,started_to,status)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "96",
+							"uri": "http://web/api/v1/calls/7776832952793913420",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/7776832952793913420",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "2",
+							"uri": "http://web/api/v1/calls/call_id",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17364",
+							"uri": "http://web/api/v1/calls/call_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "97",
+							"uri": "http://web/api/v1/calls/call_id/3079006095930291289",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/3079006095930291289",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "4",
+							"uri": "http://web/api/v1/calls/call_id/analysis",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/analysis",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17360",
+							"uri": "http://web/api/v1/calls/call_id/analysis/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/analysis\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "45",
+							"uri": "http://web/api/v1/calls/call_id/complaints",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/complaints",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17368",
+							"uri": "http://web/api/v1/calls/call_id/complaints/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/complaints\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "5",
+							"uri": "http://web/api/v1/calls/call_id/customer",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/customer",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17362",
+							"uri": "http://web/api/v1/calls/call_id/customer/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/customer\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "98",
+							"uri": "http://web/api/v1/calls/call_id/customer/216329403900955244",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/customer\/216329403900955244",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "12",
+							"uri": "http://web/api/v1/calls/call_id/question-outcomes",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/question-outcomes",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17358",
+							"uri": "http://web/api/v1/calls/call_id/question-outcomes/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/question-outcomes\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "14",
+							"uri": "http://web/api/v1/calls/call_id/recording",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/recording",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17366",
+							"uri": "http://web/api/v1/calls/call_id/recording/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/recording\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "99",
+							"uri": "http://web/api/v1/calls/call_id/recording/1747867377658040776",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/recording\/1747867377658040776",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "15",
+							"uri": "http://web/api/v1/calls/call_id/recording/audio",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/recording\/audio",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17356",
+							"uri": "http://web/api/v1/calls/call_id/recording/audio/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/recording\/audio\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "8",
+							"uri": "http://web/api/v1/calls/call_id/summary-delivery",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/summary-delivery",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17370",
+							"uri": "http://web/api/v1/calls/call_id/summary-delivery/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/summary-delivery\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17",
+							"uri": "http://web/api/v1/click-to-call",
+							"nodeName": "http:\/\/web\/api\/v1\/click-to-call",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17354",
+							"uri": "http://web/api/v1/click-to-call/",
+							"nodeName": "http:\/\/web\/api\/v1\/click-to-call\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "288",
+							"uri": "http://web/api/v1/complaints",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "42",
+							"uri": "http://web/api/v1/complaints?state=open&limit=200&category=%5B%5D&stage=%5B%5D",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints (category,limit,stage,state)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17376",
+							"uri": "http://web/api/v1/complaints/",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "100",
+							"uri": "http://web/api/v1/complaints/1659469773907346910",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints\/1659469773907346910",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "43",
+							"uri": "http://web/api/v1/complaints/complaint_id",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints\/complaint_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17374",
+							"uri": "http://web/api/v1/complaints/complaint_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints\/complaint_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "101",
+							"uri": "http://web/api/v1/complaints/complaint_id/6047544947483013904",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints\/complaint_id\/6047544947483013904",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "299",
+							"uri": "http://web/api/v1/emerging-complaints",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "46",
+							"uri": "http://web/api/v1/emerging-complaints?status=",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints (status)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17383",
+							"uri": "http://web/api/v1/emerging-complaints/",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "102",
+							"uri": "http://web/api/v1/emerging-complaints/943025231799193575",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/943025231799193575",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "305",
+							"uri": "http://web/api/v1/emerging-complaints/candidate_id",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/candidate_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17378",
+							"uri": "http://web/api/v1/emerging-complaints/candidate_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/candidate_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "103",
+							"uri": "http://web/api/v1/emerging-complaints/candidate_id/5248832654725364249",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/candidate_id\/5248832654725364249",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "346",
+							"uri": "http://web/api/v1/escalations",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "38",
+							"uri": "http://web/api/v1/escalations?state=active&detected_from=&detected_to=&acknowledged_from=&acknowledged_to=",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations (acknowledged_from,acknowledged_to,detected_from,detected_to,state)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17392",
+							"uri": "http://web/api/v1/escalations/",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "104",
+							"uri": "http://web/api/v1/escalations/4864767834766725114",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/4864767834766725114",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "355",
+							"uri": "http://web/api/v1/escalations/call_id",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/call_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17387",
+							"uri": "http://web/api/v1/escalations/call_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/call_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "105",
+							"uri": "http://web/api/v1/escalations/call_id/2337128823283762040",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/call_id\/2337128823283762040",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "39",
+							"uri": "http://web/api/v1/escalations/stats",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/stats",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17396",
+							"uri": "http://web/api/v1/escalations/stats/",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/stats\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "356",
+							"uri": "http://web/api/v1/learning",
+							"nodeName": "http:\/\/web\/api\/v1\/learning",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17390",
+							"uri": "http://web/api/v1/learning/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "106",
+							"uri": "http://web/api/v1/learning/5473448765646617458",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/5473448765646617458",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "358",
+							"uri": "http://web/api/v1/learning/calls",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17393",
+							"uri": "http://web/api/v1/learning/calls/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "107",
+							"uri": "http://web/api/v1/learning/calls/3902295312103436097",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/3902295312103436097",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "363",
+							"uri": "http://web/api/v1/learning/calls/call_id",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/call_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17399",
+							"uri": "http://web/api/v1/learning/calls/call_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/call_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "108",
+							"uri": "http://web/api/v1/learning/calls/call_id/3666526635160125233",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/call_id\/3666526635160125233",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "27",
+							"uri": "http://web/api/v1/learning/calls/call_id/observations",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/call_id\/observations",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17415",
+							"uri": "http://web/api/v1/learning/calls/call_id/observations/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/call_id\/observations\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "20",
+							"uri": "http://web/api/v1/learning/candidates",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17431",
+							"uri": "http://web/api/v1/learning/candidates/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "109",
+							"uri": "http://web/api/v1/learning/candidates/464548501543790457",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/464548501543790457",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "21",
+							"uri": "http://web/api/v1/learning/candidates/candidate_id",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/candidate_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17417",
+							"uri": "http://web/api/v1/learning/candidates/candidate_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/candidate_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "110",
+							"uri": "http://web/api/v1/learning/candidates/candidate_id/1748601642123472857",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/candidate_id\/1748601642123472857",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "26",
+							"uri": "http://web/api/v1/learning/corrections",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/corrections",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17418",
+							"uri": "http://web/api/v1/learning/corrections/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/corrections\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17419",
+							"uri": "http://web/api/v1/learning/evidence",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/evidence",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "25",
+							"uri": "http://web/api/v1/learning/evidence?limit=500&offset=0",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/evidence (limit,offset)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17420",
+							"uri": "http://web/api/v1/learning/evidence/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/evidence\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "29",
+							"uri": "http://web/api/v1/learning/improvements",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17410",
+							"uri": "http://web/api/v1/learning/improvements/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "111",
+							"uri": "http://web/api/v1/learning/improvements/7139590040367127139",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements\/7139590040367127139",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "412",
+							"uri": "http://web/api/v1/learning/improvements/improvement_id",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements\/improvement_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17401",
+							"uri": "http://web/api/v1/learning/improvements/improvement_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements\/improvement_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "112",
+							"uri": "http://web/api/v1/learning/improvements/improvement_id/5573917049494334020",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements\/improvement_id\/5573917049494334020",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "24",
+							"uri": "http://web/api/v1/learning/patterns",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/patterns",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17427",
+							"uri": "http://web/api/v1/learning/patterns/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/patterns\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "113",
+							"uri": "http://web/api/v1/learning/training-data/3426061291246086770",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/training-data\/3426061291246086770",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17432",
+							"uri": "http://web/api/v1/live-calls",
+							"nodeName": "http:\/\/web\/api\/v1\/live-calls",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "16",
+							"uri": "http://web/api/v1/live-calls?limit=50&offset=0&location_id=&executive_user_id=&sentiment=&alerts_only=false",
+							"nodeName": "http:\/\/web\/api\/v1\/live-calls (alerts_only,executive_user_id,limit,location_id,offset,sentiment)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17433",
+							"uri": "http://web/api/v1/live-calls/",
+							"nodeName": "http:\/\/web\/api\/v1\/live-calls\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "65",
+							"uri": "http://web/api/v1/price-list",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17424",
+							"uri": "http://web/api/v1/price-list/",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "114",
+							"uri": "http://web/api/v1/price-list/3144403010395054141",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/3144403010395054141",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17425",
+							"uri": "http://web/api/v1/price-list/export",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/export",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "68",
+							"uri": "http://web/api/v1/price-list/export?format=xlsx",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/export (format)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17429",
+							"uri": "http://web/api/v1/price-list/export/",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/export\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "69",
+							"uri": "http://web/api/v1/price-list/versions",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17428",
+							"uri": "http://web/api/v1/price-list/versions/",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "419",
+							"uri": "http://web/api/v1/price-list/versions/10",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions\/10",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17404",
+							"uri": "http://web/api/v1/price-list/versions/10/",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions\/10\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "116",
+							"uri": "http://web/api/v1/price-list/versions/10/5579709245389878750",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions\/10\/5579709245389878750",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "115",
+							"uri": "http://web/api/v1/price-list/versions/1673434940127561092",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions\/1673434940127561092",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "421",
+							"uri": "http://web/api/v1/reports",
+							"nodeName": "http:\/\/web\/api\/v1\/reports",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17406",
+							"uri": "http://web/api/v1/reports/",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "117",
+							"uri": "http://web/api/v1/reports/1917306867447002020",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/1917306867447002020",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "425",
+							"uri": "http://web/api/v1/reports/call-log",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/call-log",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17407",
+							"uri": "http://web/api/v1/reports/call-log/",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/call-log\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "118",
+							"uri": "http://web/api/v1/reports/call-log/8242659485677232992",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/call-log\/8242659485677232992",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "77",
+							"uri": "http://web/api/v1/reports/call-log/export?format=xlsx&started_from=&started_to=&location_id=&executive_user_id=&direction=&sentiment=&category=&bucket=auto&tz_offset_minutes=0",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/call-log\/export (bucket,category,direction,executive_user_id,format,location_id,sentiment,started_from,started_to,tz_offset_minutes)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "430",
+							"uri": "http://web/api/v1/reports/calls",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17416",
+							"uri": "http://web/api/v1/reports/calls/",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "119",
+							"uri": "http://web/api/v1/reports/calls/9177680542930790124",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls\/9177680542930790124",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "437",
+							"uri": "http://web/api/v1/reports/calls/call_id",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls\/call_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17421",
+							"uri": "http://web/api/v1/reports/calls/call_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls\/call_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "120",
+							"uri": "http://web/api/v1/reports/calls/call_id/3994192086748126507",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls\/call_id\/3994192086748126507",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "75",
+							"uri": "http://web/api/v1/reports/calls/call_id/audit",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls\/call_id\/audit",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17435",
+							"uri": "http://web/api/v1/reports/calls/call_id/audit/",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/calls\/call_id\/audit\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "72",
+							"uri": "http://web/api/v1/reports/complaints?started_from=&started_to=&location_id=&executive_user_id=&direction=&sentiment=&category=&bucket=auto&tz_offset_minutes=0",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/complaints (bucket,category,direction,executive_user_id,location_id,sentiment,started_from,started_to,tz_offset_minutes)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "121",
+							"uri": "http://web/api/v1/reports/complaints/509513366170420891",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/complaints\/509513366170420891",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "73",
+							"uri": "http://web/api/v1/reports/complaints/export?format=xlsx&started_from=&started_to=&location_id=&executive_user_id=&direction=&sentiment=&category=&bucket=auto&tz_offset_minutes=0",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/complaints\/export (bucket,category,direction,executive_user_id,format,location_id,sentiment,started_from,started_to,tz_offset_minutes)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "74",
+							"uri": "http://web/api/v1/reports/performance?started_from=&started_to=&location_id=&executive_user_id=&direction=&sentiment=&category=&bucket=auto&tz_offset_minutes=0",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/performance (bucket,category,direction,executive_user_id,location_id,sentiment,started_from,started_to,tz_offset_minutes)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "122",
+							"uri": "http://web/api/v1/reports/performance/7505934364168623133",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/performance\/7505934364168623133",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "76",
+							"uri": "http://web/api/v1/reports/performance/export?format=xlsx&started_from=&started_to=&location_id=&executive_user_id=&direction=&sentiment=&category=&bucket=auto&tz_offset_minutes=0",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/performance\/export (bucket,category,direction,executive_user_id,format,location_id,sentiment,started_from,started_to,tz_offset_minutes)",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "528",
+							"uri": "http://web/api/v1/telephony",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17438",
+							"uri": "http://web/api/v1/telephony/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "123",
+							"uri": "http://web/api/v1/telephony/2726330097620217092",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/2726330097620217092",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "530",
+							"uri": "http://web/api/v1/telephony/asterisk",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17440",
+							"uri": "http://web/api/v1/telephony/asterisk/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "124",
+							"uri": "http://web/api/v1/telephony/asterisk/2994019526172788039",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/asterisk\/2994019526172788039",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "531",
+							"uri": "http://web/api/v1/telephony/plivo",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17442",
+							"uri": "http://web/api/v1/telephony/plivo/",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "125",
+							"uri": "http://web/api/v1/telephony/plivo/1402214640050529616",
+							"nodeName": "http:\/\/web\/api\/v1\/telephony\/plivo\/1402214640050529616",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "534",
+							"uri": "http://web/api/v1/test-calls",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "17451",
+							"uri": "http://web/api/v1/test-calls/",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "126",
+							"uri": "http://web/api/v1/test-calls/4369742782049224669",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/4369742782049224669",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "537",
+							"uri": "http://web/api/v1/test-calls/provider_call_id",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/provider_call_id",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17447",
+							"uri": "http://web/api/v1/test-calls/provider_call_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/provider_call_id\/",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "127",
+							"uri": "http://web/api/v1/test-calls/provider_call_id/2142426677248931664",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/provider_call_id\/2142426677248931664",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "55",
+							"uri": "http://web/api/v1/admin/complaint-categories/key",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/complaint-categories\/key ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17251",
+							"uri": "http://web/api/v1/admin/complaint-categories/key/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/complaint-categories\/key\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "53",
+							"uri": "http://web/api/v1/admin/locations/location_id",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/locations\/location_id ()({\"name\":ZAP,\"phone_number\":\"John Doe\",\"is_active\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17255",
+							"uri": "http://web/api/v1/admin/locations/location_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/locations\/location_id\/ ()({\"name\":ZAP,\"phone_number\":\"John Doe\",\"is_active\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "50",
+							"uri": "http://web/api/v1/admin/users/user_id",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id ()({role,is_active,display_name,location_id,dial_target})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "143",
+							"uri": "http://web/api/v1/admin/users/user_id",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id ()({role,is_active,display_name,location_id,dial_target})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17299",
+							"uri": "http://web/api/v1/admin/users/user_id/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id\/ ()({role,is_active,display_name,location_id,dial_target})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "12858",
+							"uri": "http://web/computeMetadata/v1/",
+							"nodeName": "http:\/\/web\/computeMetadata\/v1\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "12854",
+							"uri": "http://web/latest/meta-data/",
+							"nodeName": "http:\/\/web\/latest\/meta-data\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "12877",
+							"uri": "http://web/metadata/instance",
+							"nodeName": "http:\/\/web\/metadata\/instance ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "12879",
+							"uri": "http://web/metadata/v1",
+							"nodeName": "http:\/\/web\/metadata\/v1 ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "12862",
+							"uri": "http://web/opc/v1/instance/",
+							"nodeName": "http:\/\/web\/opc\/v1\/instance\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "12869",
+							"uri": "http://web/opc/v2/instance/",
+							"nodeName": "http:\/\/web\/opc\/v2\/instance\/ ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "12881",
+							"uri": "http://web/openstack/latest/meta_data.json",
+							"nodeName": "http:\/\/web\/openstack\/latest\/meta_data.json ()({\"name\":ZAP,\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.,\"retired\":true})",
+							"method": "PATCH",
+							"param": "",
+							"attack": "",
+							"evidence": "405",
+							"otherinfo": ""
+						},
+						{
+							"id": "54",
+							"uri": "http://web/api/v1/admin/complaint-categories",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/complaint-categories ()({\"name\":\"ZAP\",\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17253",
+							"uri": "http://web/api/v1/admin/complaint-categories/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/complaint-categories\/ ()({\"name\":\"ZAP\",\"description\":Zaproxy alias impedit expedita quisquam pariatur exercitationem. Nemo rerum eveniet dolores rem quia dignissimos.})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "64",
+							"uri": "http://web/api/v1/admin/data-safety/backup",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/data-safety\/backup",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "17263",
+							"uri": "http://web/api/v1/admin/data-safety/backup/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/data-safety\/backup\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "63",
+							"uri": "http://web/api/v1/admin/data-safety/check",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/data-safety\/check",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "17259",
+							"uri": "http://web/api/v1/admin/data-safety/check/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/data-safety\/check\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "62",
+							"uri": "http://web/api/v1/admin/data-safety/copy",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/data-safety\/copy",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "17257",
+							"uri": "http://web/api/v1/admin/data-safety/copy/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/data-safety\/copy\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "52",
+							"uri": "http://web/api/v1/admin/locations",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/locations ()({name,phone_number})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "555",
+							"uri": "http://web/api/v1/admin/locations",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/locations ()({name,phone_number})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17276",
+							"uri": "http://web/api/v1/admin/locations/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/locations\/ ()({name,phone_number})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "57",
+							"uri": "http://web/api/v1/admin/post-call/call_id/retry",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/post-call\/call_id\/retry",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17301",
+							"uri": "http://web/api/v1/admin/post-call/call_id/retry/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/post-call\/call_id\/retry\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "390",
+							"uri": "http://web/api/v1/admin/users",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users ()({email,password,role,display_name,location_id,dial_target})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "409",
+							"otherinfo": ""
+						},
+						{
+							"id": "49",
+							"uri": "http://web/api/v1/admin/users",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users ()({email,password,role,display_name,location_id,dial_target})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17287",
+							"uri": "http://web/api/v1/admin/users/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/ ()({email,password,role,display_name,location_id,dial_target})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "51",
+							"uri": "http://web/api/v1/admin/users/user_id/password",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id\/password ()({password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "15278",
+							"uri": "http://web/api/v1/admin/users/user_id/password",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id\/password ()({password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17289",
+							"uri": "http://web/api/v1/admin/users/user_id/password/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users\/user_id\/password\/ ()({password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "130",
+							"uri": "http://web/api/v1/auth/login",
+							"nodeName": "http:\/\/web\/api\/v1\/auth\/login ()({email,password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "31",
+							"uri": "http://web/api/v1/auth/login",
+							"nodeName": "http:\/\/web\/api\/v1\/auth\/login ()({email,password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "17261",
+							"uri": "http://web/api/v1/auth/login/",
+							"nodeName": "http:\/\/web\/api\/v1\/auth\/login\/ ()({email,password})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "429",
+							"otherinfo": ""
+						},
+						{
+							"id": "1",
+							"uri": "http://web/api/v1/calls",
+							"nodeName": "http:\/\/web\/api\/v1\/calls ()({call_id,start_time,caller_number,direction})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17286",
+							"uri": "http://web/api/v1/calls/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/ ()({call_id,start_time,caller_number,direction})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "9",
+							"uri": "http://web/api/v1/calls/call_id/complete",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/complete ()({end_time})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17268",
+							"uri": "http://web/api/v1/calls/call_id/complete/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/complete\/ ()({end_time})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "10",
+							"uri": "http://web/api/v1/calls/call_id/hold",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/hold ()({John Doe})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17269",
+							"uri": "http://web/api/v1/calls/call_id/hold/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/hold\/ ()({John Doe})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "19",
+							"uri": "http://web/api/v1/calls/call_id/live-token",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/live-token",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17271",
+							"uri": "http://web/api/v1/calls/call_id/live-token/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/live-token\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "13",
+							"uri": "http://web/api/v1/calls/call_id/question-outcomes",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/question-outcomes ()({question,target_category,outcome})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17265",
+							"uri": "http://web/api/v1/calls/call_id/question-outcomes/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/question-outcomes\/ ()({question,target_category,outcome})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "11",
+							"uri": "http://web/api/v1/calls/call_id/resume",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/resume ()({John Doe})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17279",
+							"uri": "http://web/api/v1/calls/call_id/resume/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/resume\/ ()({John Doe})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "3",
+							"uri": "http://web/api/v1/calls/call_id/utterances",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/utterances ()({utterance_id,transcript,speaker_role,languages:[],start_time,end_time,confidence})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17295",
+							"uri": "http://web/api/v1/calls/call_id/utterances/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/utterances\/ ()({utterance_id,transcript,speaker_role,languages:[],start_time,end_time,confidence})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "18",
+							"uri": "http://web/api/v1/click-to-call",
+							"nodeName": "http:\/\/web\/api\/v1\/click-to-call ()({customer_number})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17284",
+							"uri": "http://web/api/v1/click-to-call/",
+							"nodeName": "http:\/\/web\/api\/v1\/click-to-call\/ ()({customer_number})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "44",
+							"uri": "http://web/api/v1/complaints/complaint_id/status",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints\/complaint_id\/status ()({status,note})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17291",
+							"uri": "http://web/api/v1/complaints/complaint_id/status/",
+							"nodeName": "http:\/\/web\/api\/v1\/complaints\/complaint_id\/status\/ ()({status,note})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "48",
+							"uri": "http://web/api/v1/emerging-complaints/candidate_id/review",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/candidate_id\/review ()({decision,note,category_name,category_description})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17281",
+							"uri": "http://web/api/v1/emerging-complaints/candidate_id/review/",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/candidate_id\/review\/ ()({decision,note,category_name,category_description})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "47",
+							"uri": "http://web/api/v1/emerging-complaints/discover",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/discover",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17273",
+							"uri": "http://web/api/v1/emerging-complaints/discover/",
+							"nodeName": "http:\/\/web\/api\/v1\/emerging-complaints\/discover\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "40",
+							"uri": "http://web/api/v1/escalations/call_id/acknowledge",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/call_id\/acknowledge",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17328",
+							"uri": "http://web/api/v1/escalations/call_id/acknowledge/",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/call_id\/acknowledge\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "41",
+							"uri": "http://web/api/v1/escalations/call_id/resolve",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/call_id\/resolve ()({note})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17337",
+							"uri": "http://web/api/v1/escalations/call_id/resolve/",
+							"nodeName": "http:\/\/web\/api\/v1\/escalations\/call_id\/resolve\/ ()({note})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "28",
+							"uri": "http://web/api/v1/learning/calls/call_id/feedback",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/call_id\/feedback ()({observation_id,feedback_type,corrected_value,outcome,notes})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17340",
+							"uri": "http://web/api/v1/learning/calls/call_id/feedback/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/calls\/call_id\/feedback\/ ()({observation_id,feedback_type,corrected_value,outcome,notes})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "22",
+							"uri": "http://web/api/v1/learning/candidates/candidate_id/approve",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/candidate_id\/approve",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17332",
+							"uri": "http://web/api/v1/learning/candidates/candidate_id/approve/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/candidate_id\/approve\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "23",
+							"uri": "http://web/api/v1/learning/candidates/candidate_id/reject",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/candidate_id\/reject",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17342",
+							"uri": "http://web/api/v1/learning/candidates/candidate_id/reject/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/candidates\/candidate_id\/reject\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "30",
+							"uri": "http://web/api/v1/learning/improvements/improvement_id/deactivate",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements\/improvement_id\/deactivate",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17338",
+							"uri": "http://web/api/v1/learning/improvements/improvement_id/deactivate/",
+							"nodeName": "http:\/\/web\/api\/v1\/learning\/improvements\/improvement_id\/deactivate\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "67",
+							"uri": "http://web/api/v1/price-list/preview",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/preview ()(multipart:file)",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17343",
+							"uri": "http://web/api/v1/price-list/preview/",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/preview\/ ()(multipart:file)",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "70",
+							"uri": "http://web/api/v1/price-list/versions/10/restore",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions\/10\/restore",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17329",
+							"uri": "http://web/api/v1/price-list/versions/10/restore/",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/versions\/10\/restore\/",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "78",
+							"uri": "http://web/api/v1/test-calls",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls ()({from_number})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17310",
+							"uri": "http://web/api/v1/test-calls/",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/ ()({from_number})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "79",
+							"uri": "http://web/api/v1/test-calls/provider_call_id/end",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/provider_call_id\/end ()({duration_seconds})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "17308",
+							"uri": "http://web/api/v1/test-calls/provider_call_id/end/",
+							"nodeName": "http:\/\/web\/api\/v1\/test-calls\/provider_call_id\/end\/ ()({duration_seconds})",
+							"method": "POST",
+							"param": "",
+							"attack": "",
+							"evidence": "404",
+							"otherinfo": ""
+						},
+						{
+							"id": "56",
+							"uri": "http://web/api/v1/admin/report-layout",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/report-layout ()({company_name,title,sections:[],columns:[]})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "17278",
+							"uri": "http://web/api/v1/admin/report-layout/",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/report-layout\/ ()({company_name,title,sections:[],columns:[]})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "422",
+							"otherinfo": ""
+						},
+						{
+							"id": "6",
+							"uri": "http://web/api/v1/calls/call_id/customer",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/customer ()({phone_number})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17297",
+							"uri": "http://web/api/v1/calls/call_id/customer/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/customer\/ ()({phone_number})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "7",
+							"uri": "http://web/api/v1/calls/call_id/customer/vehicle",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/customer\/vehicle ()({vehicle_id})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17293",
+							"uri": "http://web/api/v1/calls/call_id/customer/vehicle/",
+							"nodeName": "http:\/\/web\/api\/v1\/calls\/call_id\/customer\/vehicle\/ ()({vehicle_id})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "66",
+							"uri": "http://web/api/v1/price-list",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list ()({settings:{currency,labour_hourly_rate,labour_gst_percent,default_gst_percent},rows:[{service,vehicle_model,part,quantity,unit_price,gst_percent,labour_hours,duration_hours,keywords:[],includes:[]}],source,note})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						},
+						{
+							"id": "17333",
+							"uri": "http://web/api/v1/price-list/",
+							"nodeName": "http:\/\/web\/api\/v1\/price-list\/ ()({settings:{currency,labour_hourly_rate,labour_gst_percent,default_gst_percent},rows:[{service,vehicle_model,part,quantity,unit_price,gst_percent,labour_hours,duration_hours,keywords:[],includes:[]}],source,note})",
+							"method": "PUT",
+							"param": "",
+							"attack": "",
+							"evidence": "403",
+							"otherinfo": ""
+						}
+					],
+					"count": "242",
+					"systemic": false,
+					"solution": "",
+					"otherinfo": "",
+					"reference": "",
+					"cweid": "388",
+					"wascid": "20",
+					"sourceid": "17459"
+				},
+				{
+					"pluginid": "10111",
+					"alertRef": "10111",
+					"alert": "Authentication Request Identified",
+					"name": "Authentication Request Identified",
+					"riskcode": "0",
+					"confidence": "1",
+					"riskdesc": "Informational (Low)",
+					"desc": "<p>The given request has been identified as an authentication request. The 'Other Info' field contains a set of key=value lines which identify any relevant fields. If the request is in a context which has an Authentication Method set to \"Auto-Detect\" then this rule will change the authentication to match the request identified.</p>",
+					"instances":[ 
+						{
+							"id": "1089",
+							"uri": "http://web/api/v1/admin/users",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/users ()({email,password,role,display_name,location_id,dial_target})",
+							"method": "POST",
+							"param": "email",
+							"attack": "",
+							"evidence": "password",
+							"otherinfo": "userParam=email\nuserValue=zaproxy@example.com\npasswordParam=password"
+						},
+						{
+							"id": "590",
+							"uri": "http://web/api/v1/auth/login",
+							"nodeName": "http:\/\/web\/api\/v1\/auth\/login ()({email,password})",
+							"method": "POST",
+							"param": "email",
+							"attack": "",
+							"evidence": "password",
+							"otherinfo": "userParam=email\nuserValue=zaproxy@example.com\npasswordParam=password"
+						}
+					],
+					"count": "2",
+					"systemic": false,
+					"solution": "<p>This is an informational alert rather than a vulnerability and so there is nothing to fix.</p>",
+					"otherinfo": "<p>userParam=email</p><p>userValue=zaproxy@example.com</p><p>passwordParam=password</p>",
+					"reference": "<p>https://www.zaproxy.org/docs/desktop/addons/authentication-helper/auth-req-id/</p>",
+					"cweid": "-1",
+					"wascid": "-1",
+					"sourceid": "83"
+				},
+				{
+					"pluginid": "10024",
+					"alertRef": "10024",
+					"alert": "Information Disclosure - Sensitive Information in URL",
+					"name": "Information Disclosure - Sensitive Information in URL",
+					"riskcode": "0",
+					"confidence": "2",
+					"riskdesc": "Informational (Medium)",
+					"desc": "<p>The request appeared to contain sensitive information leaked in the URL. This can violate PCI and most organizational compliance policies. You can configure the list of strings for this check to add or remove values specific to your environment.</p>",
+					"instances":[ 
+						{
+							"id": "863",
+							"uri": "http://web/api/v1/admin/audit-log?user_id=&action=&succeeded=&target_id=&occurred_from=&occurred_to=&limit=50&offset=0",
+							"nodeName": "http:\/\/web\/api\/v1\/admin\/audit-log (action,limit,occurred_from,occurred_to,offset,succeeded,target_id,user_id)",
+							"method": "GET",
+							"param": "user_id",
+							"attack": "",
+							"evidence": "user_id",
+							"otherinfo": "The URL contains potentially sensitive information. The following string was found via the pattern: user\nuser_id"
+						},
+						{
+							"id": "61",
+							"uri": "http://web/api/v1/calls?limit=20&offset=0&status=%5B%5D&high_escalation=false&customer=&phone=9999999999&started_from=&started_to=&resolved_from=&resolved_to=&location_id=&executive_user_id=&direction=&negative_tone=false",
+							"nodeName": "http:\/\/web\/api\/v1\/calls (customer,direction,executive_user_id,high_escalation,limit,location_id,negative_tone,offset,phone,resolved_from,resolved_to,started_from,started_to,status)",
+							"method": "GET",
+							"param": "executive_user_id",
+							"attack": "",
+							"evidence": "executive_user_id",
+							"otherinfo": "The URL contains potentially sensitive information. The following string was found via the pattern: user\nexecutive_user_id"
+						},
+						{
+							"id": "71",
+							"uri": "http://web/api/v1/live-calls?limit=50&offset=0&location_id=&executive_user_id=&sentiment=&alerts_only=false",
+							"nodeName": "http:\/\/web\/api\/v1\/live-calls (alerts_only,executive_user_id,limit,location_id,offset,sentiment)",
+							"method": "GET",
+							"param": "executive_user_id",
+							"attack": "",
+							"evidence": "executive_user_id",
+							"otherinfo": "The URL contains potentially sensitive information. The following string was found via the pattern: user\nexecutive_user_id"
+						},
+						{
+							"id": "1115",
+							"uri": "http://web/api/v1/reports/complaints?started_from=&started_to=&location_id=&executive_user_id=&direction=&sentiment=&category=&bucket=auto&tz_offset_minutes=0",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/complaints (bucket,category,direction,executive_user_id,location_id,sentiment,started_from,started_to,tz_offset_minutes)",
+							"method": "GET",
+							"param": "executive_user_id",
+							"attack": "",
+							"evidence": "executive_user_id",
+							"otherinfo": "The URL contains potentially sensitive information. The following string was found via the pattern: user\nexecutive_user_id"
+						},
+						{
+							"id": "1116",
+							"uri": "http://web/api/v1/reports/complaints/export?format=xlsx&started_from=&started_to=&location_id=&executive_user_id=&direction=&sentiment=&category=&bucket=auto&tz_offset_minutes=0",
+							"nodeName": "http:\/\/web\/api\/v1\/reports\/complaints\/export (bucket,category,direction,executive_user_id,format,location_id,sentiment,started_from,started_to,tz_offset_minutes)",
+							"method": "GET",
+							"param": "executive_user_id",
+							"attack": "",
+							"evidence": "executive_user_id",
+							"otherinfo": "The URL contains potentially sensitive information. The following string was found via the pattern: user\nexecutive_user_id"
+						}
+					],
+					"count": "5",
+					"systemic": true,
+					"solution": "<p>Do not pass sensitive information in URIs.</p>",
+					"otherinfo": "<p>The URL contains potentially sensitive information. The following string was found via the pattern: user</p><p>user_id</p>",
+					"reference": "",
+					"cweid": "598",
+					"wascid": "13",
+					"sourceid": "103"
+				},
+				{
+					"pluginid": "10109",
+					"alertRef": "10109",
+					"alert": "Modern Web Application",
+					"name": "Modern Web Application",
+					"riskcode": "0",
+					"confidence": "2",
+					"riskdesc": "Informational (Medium)",
+					"desc": "<p>The application appears to be a modern web application. If you need to explore it automatically then the Client Spider may well be more effective than the standard one.</p>",
+					"instances":[ 
+						{
+							"id": "1383",
+							"uri": "http://web/health/live",
+							"nodeName": "http:\/\/web\/health\/live",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "<script type=\"module\" crossorigin src=\"/assets/index-CQktZ39T.js\"></script>",
+							"otherinfo": "No links have been found while there are scripts, which is an indication that this is a modern web application."
+						},
+						{
+							"id": "1382",
+							"uri": "http://web/metrics",
+							"nodeName": "http:\/\/web\/metrics",
+							"method": "GET",
+							"param": "",
+							"attack": "",
+							"evidence": "<script type=\"module\" crossorigin src=\"/assets/index-CQktZ39T.js\"></script>",
+							"otherinfo": "No links have been found while there are scripts, which is an indication that this is a modern web application."
+						}
+					],
+					"count": "2",
+					"systemic": false,
+					"solution": "<p>This is an informational alert and so no changes are required.</p>",
+					"otherinfo": "<p>No links have been found while there are scripts, which is an indication that this is a modern web application.</p>",
+					"reference": "",
+					"cweid": "-1",
+					"wascid": "-1",
+					"sourceid": "137"
+				}
+			]
+		}
+	],
+	"sequences":[
+	]
+
+}

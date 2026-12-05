@@ -1,1 +1,6 @@
+# The image installs requirements.lock: this and its own dependencies, each
+# pinned to its file hashes. After a change, regenerate it with Python 3.12
+# (CI checks that it is current):
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url
+#     --output-file requirements.lock requirements.txt
 aiohttp==3.14.5

@@ -124,11 +124,14 @@ class PortPool:
         self._free.append(port)
 
 
-def start_frame() -> str:
+def start_frame(call_id: str) -> str:
+    """As Plivo's: callId is the id the backend was told when the call was
+    answered; the backend refuses a stream that names another call."""
     return json.dumps(
         {
             "event": "start",
             "start": {
+                "callId": call_id,
                 "tracks": list(TRACKS),
                 "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": SAMPLE_RATE},
             },
@@ -220,7 +223,7 @@ class MediaStream:
                     self._url, heartbeat=_SOCKET_HEARTBEAT_SECONDS
                 ) as socket:
                     delay = _RECONNECT_FIRST_SECONDS
-                    await socket.send_str(start_frame())
+                    await socket.send_str(start_frame(self._call_id))
                     if await self._send_until_over(socket):
                         return
             except Exception as exc:

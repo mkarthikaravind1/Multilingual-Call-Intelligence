@@ -204,8 +204,13 @@ class PlivoTelephonyProvider(TelephonyProvider):
             if isinstance(raw_tracks, list)
             else ()
         )
+        call_uuid = str(start.get("callId") or "").strip()
         return MediaStreamEvent(
-            event_type="start", sample_rate=sample_rate, tracks=tracks, encoding=encoding
+            event_type="start",
+            sample_rate=sample_rate,
+            tracks=tracks,
+            encoding=encoding,
+            provider_call_id=call_uuid or None,
         )
 
     @staticmethod

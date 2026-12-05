@@ -679,7 +679,7 @@ def test_telephony_stream_forwards_transcribed_audio_to_workflow(monkeypatch):
             json.dumps(
                 {
                     "event": "start",
-                    "start": {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
+                    "start": {"callId": "uuid-audio-1", "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
                 }
             )
         )
@@ -711,7 +711,7 @@ def test_telephony_stream_drops_duplicate_media_frames(monkeypatch):
             json.dumps(
                 {
                     "event": "start",
-                    "start": {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
+                    "start": {"callId": "uuid-audio-2", "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
                 }
             )
         )
@@ -735,7 +735,7 @@ def test_telephony_stream_ignores_unsupported_audio_codec(monkeypatch):
     with client.websocket_connect(_stream_path(call_id)) as ws:
         ws.send_text(
             json.dumps(
-                {"event": "start", "start": {"mediaFormat": {"encoding": "pcma", "sampleRate": 8000}}}
+                {"event": "start", "start": {"callId": "uuid-audio-3", "mediaFormat": {"encoding": "pcma", "sampleRate": 8000}}}
             )
         )
         ws.send_text(json.dumps({"event": "media", "media": {"chunk": "1", "payload": "AAAA"}}))
@@ -759,7 +759,7 @@ def test_telephony_stream_ignores_malformed_media_payload(monkeypatch):
             json.dumps(
                 {
                     "event": "start",
-                    "start": {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
+                    "start": {"callId": "uuid-audio-4", "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
                 }
             )
         )
@@ -787,7 +787,7 @@ def test_telephony_stream_survives_asr_failure(monkeypatch):
             json.dumps(
                 {
                     "event": "start",
-                    "start": {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
+                    "start": {"callId": "uuid-audio-5", "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
                 }
             )
         )
@@ -814,7 +814,7 @@ def test_telephony_stream_without_asr_provider_configured_does_not_crash():
             json.dumps(
                 {
                     "event": "start",
-                    "start": {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
+                    "start": {"callId": "uuid-audio-6", "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
                 }
             )
         )
@@ -833,7 +833,7 @@ def test_telephony_stream_drops_buffered_audio_when_call_already_completed(monke
     call_id = _answer_call(client, "uuid-audio-7")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-audio-7")
         _send_media(ws, 1, _FINAL_AUDIO_SAMPLES)
 
         # The call was completed through the API (not the provider's terminal
@@ -978,15 +978,12 @@ _FINAL_AUDIO_SAMPLES = 4000
 _WAIT_SECONDS = 10.0
 
 
-def _send_stream_start(ws) -> None:
-    ws.send_text(
-        json.dumps(
-            {
-                "event": "start",
-                "start": {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}},
-            }
-        )
-    )
+def _send_stream_start(ws, call_uuid: str | None = None) -> None:
+    """call_uuid: the provider's call (the one answered), as Plivo sends it."""
+    start: dict = {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}}
+    if call_uuid is not None:
+        start["callId"] = call_uuid
+    ws.send_text(json.dumps({"event": "start", "start": start}))
 
 
 def _send_media(ws, sequence: int, samples: int) -> None:
@@ -1200,7 +1197,7 @@ def test_terminal_status_before_stop_keeps_final_buffered_audio(monkeypatch):
     call_id = _answer_call(client, "uuid-final-1")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-final-1")
         _wait_for_stream(services, "uuid-final-1", is_open=True)
         _send_media(ws, 1, _FINAL_AUDIO_SAMPLES)
 
@@ -1233,7 +1230,7 @@ def test_stop_before_terminal_status_completes_immediately_with_final_audio(monk
     call_id = _answer_call(client, "uuid-final-2")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-final-2")
         _wait_for_stream(services, "uuid-final-2", is_open=True)
         _send_media(ws, 1, _FINAL_AUDIO_SAMPLES)
         ws.send_text(json.dumps({"event": "stop"}))
@@ -1262,7 +1259,7 @@ def test_terminal_status_during_in_flight_chunk_waits_for_it(monkeypatch):
     call_id = _answer_call(client, "uuid-final-3")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-final-3")
         _wait_for_stream(services, "uuid-final-3", is_open=True)
         _send_media(ws, 1, 80)  # reaches the flush threshold: goes to ASR
         assert fake_asr.started.wait(_WAIT_SECONDS)
@@ -1290,7 +1287,7 @@ def test_disconnect_without_stop_flushes_final_audio_before_completion(monkeypat
     call_id = _answer_call(client, "uuid-final-4")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-final-4")
         _wait_for_stream(services, "uuid-final-4", is_open=True)
         _send_media(ws, 1, _FINAL_AUDIO_SAMPLES)
         webhook = _post_status_in_background(client, "uuid-final-4")
@@ -1317,7 +1314,7 @@ def test_duplicate_terminal_statuses_during_drain_process_the_call_once(monkeypa
     call_id = _answer_call(client, "uuid-final-5")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-final-5")
         _wait_for_stream(services, "uuid-final-5", is_open=True)
         _send_media(ws, 1, _FINAL_AUDIO_SAMPLES)
         webhooks = [
@@ -1345,7 +1342,7 @@ def test_empty_final_buffer_and_no_utterances_complete_cleanly(monkeypatch):
     call_id = _answer_call(client, "uuid-final-6")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-final-6")
         _wait_for_stream(services, "uuid-final-6", is_open=True)
         webhook = _post_status_in_background(client, "uuid-final-6")
         assert waiting.acquire(timeout=_WAIT_SECONDS)
@@ -1370,7 +1367,7 @@ def test_failure_during_final_flush_still_completes_the_call(monkeypatch):
     call_id = _answer_call(client, "uuid-final-7")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-final-7")
         _wait_for_stream(services, "uuid-final-7", is_open=True)
         _send_media(ws, 1, _FINAL_AUDIO_SAMPLES)
         webhook = _post_status_in_background(client, "uuid-final-7")
@@ -1396,7 +1393,7 @@ def test_telephony_stream_keeps_transcribing_after_failed_chunks(monkeypatch):
     call_id = _answer_call(client, "uuid-recover-1")
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-recover-1")
         _wait_for_stream(services, "uuid-recover-1", is_open=True)
         for sequence in (1, 2, 3, 4):
             _send_media(ws, sequence, 80)  # each frame is one 0.01s chunk
@@ -1430,7 +1427,7 @@ def test_telephony_stream_keeps_reading_frames_while_a_chunk_is_processing(monke
     monkeypatch.setattr(TelephonyAudioBuffer, "accept", spy)
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        _send_stream_start(ws)
+        _send_stream_start(ws, "uuid-busy-1")
         _wait_for_stream(services, "uuid-busy-1", is_open=True)
         for sequence in (1, 2, 3):
             _send_media(ws, sequence, 80)  # each frame is one 0.01s chunk
@@ -1491,10 +1488,11 @@ def test_telephony_calls_start_and_end_on_the_wall_clock():
     assert call_service.get_call(call_id).end_time == 1_090.0
 
 
-def _start_event() -> str:
-    return json.dumps(
-        {"event": "start", "start": {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}}}
-    )
+def _start_event(call_uuid: str | None = None) -> str:
+    start: dict = {"mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000}}
+    if call_uuid is not None:
+        start["callId"] = call_uuid
+    return json.dumps({"event": "start", "start": start})
 
 
 def _media_event(chunk: int, samples: int = 80) -> str:
@@ -1511,7 +1509,7 @@ def test_telephony_stream_reconnect_keeps_transcribing_the_call(monkeypatch):
     # The socket drops without a "stop", and the stream reconnects.
     for connection in range(2):
         with client.websocket_connect(_stream_path(call_id)) as ws:
-            ws.send_text(_start_event())
+            ws.send_text(_start_event("uuid-reconnect-1"))
             _wait_for_stream(services, "uuid-reconnect-1", is_open=True)
             ws.send_text(_media_event(1))
             # Closing the test client's socket cancels the handler, so let
@@ -1537,7 +1535,7 @@ def test_telephony_stream_checks_for_call_end_at_most_once_a_second(monkeypatch)
     )
 
     with client.websocket_connect(_stream_path(call_id)) as ws:
-        ws.send_text(_start_event())
+        ws.send_text(_start_event("uuid-checks-1"))
         _wait_for_stream(services, "uuid-checks-1", is_open=True)
         lookups.clear()
         for chunk in range(1, 101):  # about 2 s of frames, sent at once
@@ -1547,3 +1545,43 @@ def test_telephony_stream_checks_for_call_end_at_most_once_a_second(monkeypatch)
 
     # Without the limit it is one per frame (over 100).
     assert len(lookups) <= 10
+
+
+# ---- A stream must name the provider's call it belongs to (SEC-05) ----
+
+
+@requires_audioop
+@pytest.mark.parametrize("named", ["uuid-someone-else", None])
+def test_a_stream_naming_another_call_or_none_is_refused(monkeypatch, named):
+    from app.api.v1.telephony_ws import STREAM_WRONG_CALL_CLOSE_CODE
+
+    fake_asr = _FakeASRProvider(transcript="should never be heard")
+    client, services = _build_client(
+        monkeypatch, asr_provider=fake_asr, plivo_stream_flush_seconds=0.01
+    )
+    call_id = _answer_call(client, "uuid-bound-1")
+
+    with client.websocket_connect(_stream_path(call_id)) as ws:
+        _send_stream_start(ws, named)
+        _send_media(ws, 1, 80)
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+
+    assert closed.value.code == STREAM_WRONG_CALL_CLOSE_CODE
+    assert fake_asr.calls == []
+    assert services.call_service.get_call(call_id).utterance_count == 0
+
+
+def test_plivo_start_frames_give_the_provider_call_id():
+    from app.telephony.plivo.provider import parse_plivo_media_stream_event
+
+    named = parse_plivo_media_stream_event(
+        {"event": "start", "start": {"callId": " uuid-1 ", "mediaFormat": {"encoding": "audio/x-mulaw"}}},
+        None,
+    )
+    unnamed = parse_plivo_media_stream_event(
+        {"event": "start", "start": {"mediaFormat": {"encoding": "audio/x-mulaw"}}}, None
+    )
+
+    assert named.provider_call_id == "uuid-1"
+    assert unnamed.provider_call_id is None

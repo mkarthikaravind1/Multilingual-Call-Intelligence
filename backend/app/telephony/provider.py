@@ -107,6 +107,9 @@ class MediaStreamEvent:
     # On "start": the provider's audio encoding for this stream, which the
     # stream's media frames are parsed with.
     encoding: str | None = None
+    # On "start": the provider's id of the call the stream belongs to (the
+    # one its answer webhook named); None when the frame gives none.
+    provider_call_id: str | None = None
 
 
 class TelephonyWebhookError(Exception):

@@ -89,6 +89,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Unit and component tests in a simulated browser (Vitest).
+      - name: Test
+        run: npm test
+
       # tsc -b (type check) followed by the production Vite build.
       - name: Type check and build
         run: npm run build
@@ -111,8 +115,20 @@ jobs:
       - name: Audit Python dependencies
         run: |
           pip install pip-audit==2.10.1
-          pip-audit -r backend/requirements-api.txt
-          pip-audit -r telephony-bridge/requirements.txt
+          pip-audit --require-hashes -r backend/requirements-api.lock
+          pip-audit --require-hashes -r telephony-bridge/requirements.lock
+
+      # The images install the hashed lock files: each must still match
+      # the requirements file it was made from.
+      - name: Check the lock files are current
+        run: |
+          pip install pip-tools==7.7.0
+          options="--generate-hashes --allow-unsafe --strip-extras --no-emit-index-url --quiet"
+          (cd backend && pip-compile $options --output-file /tmp/api.lock requirements-api.txt)
+          (cd telephony-bridge && pip-compile $options --output-file /tmp/bridge.lock requirements.txt)
+          strip() { grep -v '^#' "$1"; }
+          diff <(strip backend/requirements-api.lock) <(strip /tmp/api.lock)
+          diff <(strip telephony-bridge/requirements.lock) <(strip /tmp/bridge.lock)
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

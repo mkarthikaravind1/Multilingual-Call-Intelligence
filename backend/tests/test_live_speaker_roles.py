@@ -552,6 +552,7 @@ def test_two_track_stream_transcribes_each_side_with_its_role(monkeypatch):
                 {
                     "event": "start",
                     "start": {
+                        "callId": "uuid-two-tracks",
                         "tracks": ["inbound", "outbound"],
                         "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000},
                     },

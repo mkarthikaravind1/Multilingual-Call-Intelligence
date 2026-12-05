@@ -30,8 +30,14 @@ class UserNotFoundError(Exception):
 
 
 class UserManagementError(ValueError):
-    """A change that would leave the system without a way to administer it,
-    or an invalid value."""
+    """A change that conflicts with the users as they are (a dial target
+    already taken, the last admin), or an invalid value (InvalidUserValue)."""
+
+
+class InvalidUserValue(UserManagementError):
+    """A value that can never be accepted as entered: a weak or too long
+    password, a too long name, a dial target that is no number or SIP
+    address. HTTP 422, where a conflict is 409."""
 
 
 def normalize_email(email: str) -> str:
@@ -205,7 +211,7 @@ class UserManagementService:
             return None
         target = normalize_dial_target(dial_target, self._default_country_code)
         if target is None:
-            raise UserManagementError(
+            raise InvalidUserValue(
                 "Enter a phone number with its country code, or a SIP address (sip:name@host)."
             )
         for other in self._repository.list_all():
@@ -230,7 +236,7 @@ class UserManagementService:
 def _display_name(display_name: str | None) -> str | None:
     name = " ".join((display_name or "").split())
     if len(name) > MAX_DISPLAY_NAME_LENGTH:
-        raise UserManagementError(
+        raise InvalidUserValue(
             f"A name can be at most {MAX_DISPLAY_NAME_LENGTH} characters long."
         )
     return name or None
@@ -238,14 +244,14 @@ def _display_name(display_name: str | None) -> str | None:
 
 def _check_password(password: str, email: str | None = None) -> None:
     if not isinstance(password, str):
-        raise UserManagementError(
+        raise InvalidUserValue(
             f"Passwords must be at least {MIN_PASSWORD_LENGTH} characters long."
         )
     problem = password_problem(password, email)
     if problem is not None:
-        raise UserManagementError(problem)
+        raise InvalidUserValue(problem)
     if password_too_long(password):
-        raise UserManagementError(
+        raise InvalidUserValue(
             f"Passwords must be at most {MAX_PASSWORD_BYTES} bytes long "
             f"(about {MAX_PASSWORD_BYTES} English letters, fewer in Indian scripts)."
         )

@@ -14,8 +14,10 @@ WORKDIR /app
 # backs up the PostgreSQL 16 of the compose file.
 RUN apt-get update     && apt-get install -y --no-install-recommends postgresql-client     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements-api.txt ./
-RUN pip install -r requirements-api.txt
+# The lock pins every package, its own dependencies included, to one file
+# hash: a changed or substituted package on PyPI fails the build.
+COPY requirements-api.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements-api.lock
 
 # Local pyannote diarization needs the (large) ML stack; hosted providers
 # don't. Build with --build-arg INSTALL_DIARIZATION=true to include it.

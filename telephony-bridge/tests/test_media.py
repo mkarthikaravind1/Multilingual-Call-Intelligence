@@ -90,9 +90,10 @@ def test_a_long_gap_is_not_filled_in():
 
 
 def test_the_frames_are_those_the_backend_reads():
-    assert json.loads(start_frame()) == {
+    assert json.loads(start_frame("1763.12")) == {
         "event": "start",
         "start": {
+            "callId": "1763.12",
             "tracks": ["inbound", "outbound"],
             "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000},
         },

@@ -82,6 +82,8 @@ STREAM_ALREADY_OPEN_CLOSE_CODE = 4409
 # once a second while audio comes in.
 STREAM_LOCK_SECONDS = 5.0
 STREAM_CALL_COMPLETED_CLOSE_CODE = 1000  # normal closure: the call ended elsewhere
+# The stream's "start" names another phone call than the one it is for.
+STREAM_WRONG_CALL_CLOSE_CODE = 4403
 
 # Frames before "start", or using an unsupported codec, are dropped rather
 # than treated as fatal — the underlying phone call must stay up
@@ -293,6 +295,9 @@ async def _serve_stream(
     )
     if stream_lock is not None:
         session.stream_lock = stream_lock
+    # A test call's frames come from the test-audio tool, not the provider,
+    # and its token is for test calls only.
+    session.check_provider_call = not is_test_call
     await session.run()
 
 
@@ -357,6 +362,8 @@ class _StreamSession:
         self._next_heartbeat = time.monotonic() + STREAM_HEARTBEAT_SECONDS
         # This stream's hold on its call (see _StreamLock); none by default.
         self.stream_lock = _StreamLock(None, call_id)
+        # Whether "start" must name the provider's call (_is_this_calls_stream).
+        self.check_provider_call = True
 
     async def run(self) -> None:
         """Serve the stream until it stops, disconnects or the call ends."""
@@ -376,6 +383,9 @@ class _StreamSession:
                     continue
 
                 if stream_event.event_type == "start":
+                    if not self._is_this_calls_stream(stream_event):
+                        await self._websocket.close(code=STREAM_WRONG_CALL_CLOSE_CODE)
+                        return
                     await self._on_start(stream_event)
                 elif stream_event.event_type == "media":
                     self._on_media(stream_event)
@@ -403,6 +413,25 @@ class _StreamSession:
                 self._store_recording()
                 if self._telephony_call_service is not None:
                     self._telephony_call_service.stream_drained(self._call_id)
+
+    def _is_this_calls_stream(self, stream_event: MediaStreamEvent) -> bool:
+        """For a phone call: whether the stream's "start" names the
+        provider's call the call was answered as. The stream token sits in
+        the stream address, which can leak (a log, a proxy); the provider's
+        own call id is not in it, so the address alone opens no stream.
+        Other calls (a test recording) have no provider call to match."""
+        if not self.check_provider_call or self._telephony_call_service is None:
+            return True
+        mapping = self._telephony_call_service.mapping_for_call(self._call_id)
+        if mapping is None:
+            return True
+        if stream_event.provider_call_id == mapping.provider_call_id:
+            return True
+        logger.warning(
+            "Refused a media stream for call %r: its start names another phone call",
+            self._call_id,
+        )
+        return False
 
     def _parse(self, message: Mapping[str, Any]) -> MediaStreamEvent | None:
         """The stream event in a socket message; None (and a log line) for

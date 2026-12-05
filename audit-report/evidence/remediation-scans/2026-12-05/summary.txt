@@ -1,0 +1,31 @@
+caddy_2.8.4: {'MEDIUM': 95, 'HIGH': 91, 'CRITICAL': 7} fixable {'MEDIUM': 93, 'HIGH': 89, 'CRITICAL': 7} secrets 0 misconfig 0
+postgres_16: {'HIGH': 159, 'MEDIUM': 256, 'CRITICAL': 2} fixable {'HIGH': 96, 'MEDIUM': 149, 'CRITICAL': 1} secrets 1 misconfig 0
+    HIGH private-key in /etc/ssl/private/ssl-cert-snakeoil.key:2
+redis_7-alpine: {'HIGH': 8, 'MEDIUM': 17} fixable {'HIGH': 8, 'MEDIUM': 17} secrets 0 misconfig 0
+repo: {} fixable {} secrets 2 misconfig 2
+    MEDIUM jwt-token in audit-report/evidence/scans/pip-audit-api.json:1
+    MEDIUM jwt-token in audit-report/evidence/scans/pip-audit-installed.json:1
+    HIGH DS-0002 Image user should not be 'root' [deploy/asterisk/Dockerfile]
+    HIGH DS-0002 Image user should not be 'root' [frontend/Dockerfile]
+scan_backend_local: {'HIGH': 57, 'MEDIUM': 101} fixable {'HIGH': 7, 'MEDIUM': 23} secrets 0 misconfig 0
+scan_bridge_local: {'HIGH': 54, 'MEDIUM': 85} fixable {'HIGH': 7, 'MEDIUM': 23} secrets 0 misconfig 0
+scan_web_local: {'CRITICAL': 3, 'HIGH': 77, 'MEDIUM': 109} fixable {'CRITICAL': 3, 'HIGH': 77, 'MEDIUM': 109} secrets 0 misconfig 0
+ZAP api-admin:
+    Low (High)                   A Server Error response code was returned by the server (12) e.g. ['http://web/api/v1/telephony/asterisk/answer', 'http://web/api/v1/telephony/asterisk/answer/']
+    Low (Low)                    Timestamp Disclosure - Unix (3) e.g. ['http://web/api/v1/admin/post-call/repair', 'http://web/api/v1/admin/users']
+    Low (High)                   Unexpected Content-Type was returned (21) e.g. ['http://web', 'http://web/']
+    Informational (High)         A Client Error response code was returned by the server (242) e.g. ['http://web/api/', 'http://web/api/3511668796537464502']
+    Informational (Low)          Authentication Request Identified (2) e.g. ['http://web/api/v1/admin/users', 'http://web/api/v1/auth/login']
+    Informational (Medium)       Information Disclosure - Sensitive Information in URL (5) e.g. ['http://web/api/v1/admin/audit-log?user_id=&action=&succeeded=&target_id=&occurred_from=&occurred_to=&limit=50&offset=0', 'http://web/api/v1/calls?limit=20&offset=0&status=%5B%5D&high_escalation=false&customer=&phone=9999999999&started_from=&started_to=&resolved_from=&resolved_to=&location_id=&executive_user_id=&direction=&negative_tone=false']
+    Informational (Medium)       Modern Web Application (2) e.g. ['http://web/health/live', 'http://web/metrics']
+ZAP api-icr:
+    Low (High)                   A Server Error response code was returned by the server (14) e.g. ['http://web/api/v1/click-to-call', 'http://web/api/v1/click-to-call/']
+    Low (High)                   Unexpected Content-Type was returned (21) e.g. ['http://web', 'http://web/']
+    Informational (High)         A Client Error response code was returned by the server (256) e.g. ['http://web/api/', 'http://web/api/1786799907518077598']
+    Informational (Low)          Authentication Request Identified (2) e.g. ['http://web/api/v1/admin/users', 'http://web/api/v1/auth/login']
+    Informational (Medium)       Information Disclosure - Sensitive Information in URL (5) e.g. ['http://web/api/v1/admin/audit-log?user_id=&action=&succeeded=&target_id=&occurred_from=&occurred_to=&limit=50&offset=0', 'http://web/api/v1/calls?limit=20&offset=0&status=%5B%5D&high_escalation=false&customer=&phone=9999999999&started_from=&started_to=&resolved_from=&resolved_to=&location_id=&executive_user_id=&direction=&negative_tone=false']
+    Informational (Medium)       Modern Web Application (2) e.g. ['http://web/health/live', 'http://web/metrics']
+ZAP baseline:
+    Informational (Medium)       Information Disclosure - Suspicious Comments (1) e.g. ['http://web/assets/index-CQktZ39T.js']
+    Informational (Medium)       Modern Web Application (2) e.g. ['http://web', 'http://web/']
+ZAP openapi:

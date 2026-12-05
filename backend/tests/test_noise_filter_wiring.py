@@ -89,7 +89,7 @@ def _stream(monkeypatch, pcm: bytes, **settings_values):
     with client.websocket_connect(_stream_path(call_id)) as ws:
         ws.send_text(
             json.dumps(
-                {"event": "start", "start": {"mediaFormat": {"encoding": "audio/x-l16", "sampleRate": RATE}}}
+                {"event": "start", "start": {"callId": "uuid-noise", "mediaFormat": {"encoding": "audio/x-l16", "sampleRate": RATE}}}
             )
         )
         _wait_for_stream(services, "uuid-noise", is_open=True)
