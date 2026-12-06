@@ -315,6 +315,13 @@ in `deploy/monitoring/`:
 Set the monitoring values in `deploy/.env.production` (see the example
 file).
 
+Upgrading a server that already ran Prometheus 2 and Grafana 11: both
+upgrade their stored data on first start, with nothing to do by hand. There
+is no simple way back: Prometheus 3's data opens only in Prometheus 2.55 or
+later, and Grafana does not go back a major version. Take a backup of the
+`prometheus_data` and `grafana_data` volumes before pulling the new images
+if the history matters.
+
 Alert rules (`deploy/monitoring/prometheus/alerts.yml`):
 
 | Alert | Fires when |
@@ -396,7 +403,7 @@ monitoring files. They only read the files and send nothing.
 Prometheus config and alert rules:
 
 ```bash
-docker run --rm --entrypoint /bin/sh -v "$PWD/deploy/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "$PWD/deploy/monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" prom/prometheus:v2.53.5 -c "touch /tmp/metrics_token && promtool check config /etc/prometheus/prometheus.yml"
+docker run --rm --entrypoint /bin/sh -v "$PWD/deploy/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "$PWD/deploy/monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" prom/prometheus:v3.16.0 -c "touch /tmp/metrics_token && promtool check config /etc/prometheus/prometheus.yml"
 ```
 
 Alertmanager config and e-mail template, rendered as at start-up:

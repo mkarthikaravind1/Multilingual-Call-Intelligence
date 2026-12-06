@@ -188,7 +188,7 @@ jobs:
             docker run --rm --entrypoint /bin/sh \
               -v "$PWD/$config:/etc/prometheus/prometheus.yml:ro" \
               -v "$PWD/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" \
-              prom/prometheus:v2.53.5@sha256:7a34573f0b9c952286b33d537f233cd5b708e12263733aa646e50c33f598f16c \
+              prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 \
               -c 'touch /tmp/metrics_token && promtool check config /etc/prometheus/prometheus.yml'
           done
 
