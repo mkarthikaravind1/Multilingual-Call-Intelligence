@@ -4,7 +4,7 @@
 
 | Service    | Image                  | Role                                                           |
 |------------|------------------------|----------------------------------------------------------------|
-| `caddy`    | `caddy:2.8.4`          | HTTPS front door on 80/443: Let's Encrypt certificates, forwards to `web` and Grafana |
+| `caddy`    | `caddy:2.11.9`         | HTTPS front door on 80/443: Let's Encrypt certificates, forwards to `web` and Grafana |
 | `web`      | `frontend/Dockerfile`  | nginx: serves the web app, proxies `/api` (incl. WebSockets)    |
 | `backend`  | `backend/Dockerfile`   | FastAPI API, telephony webhooks + media streams, background jobs |
 | `postgres` | `postgres:16`          | All business data                                              |
@@ -396,13 +396,13 @@ monitoring files. They only read the files and send nothing.
 Prometheus config and alert rules:
 
 ```bash
-docker run --rm --entrypoint /bin/sh -v "$PWD/deploy/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "$PWD/deploy/monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" prom/prometheus:v2.53.2 -c "touch /tmp/metrics_token && promtool check config /etc/prometheus/prometheus.yml"
+docker run --rm --entrypoint /bin/sh -v "$PWD/deploy/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "$PWD/deploy/monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" prom/prometheus:v2.53.5 -c "touch /tmp/metrics_token && promtool check config /etc/prometheus/prometheus.yml"
 ```
 
 Alertmanager config and e-mail template, rendered as at start-up:
 
 ```bash
-docker run --rm --entrypoint /bin/sh -e ALERT_EMAIL_TO=oncall@example.com -e SMTP_SMARTHOST=smtp.example.com:587 -v "$PWD/deploy/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.template.yml:ro" -v "$PWD/deploy/monitoring/alertmanager/templates:/etc/alertmanager/templates:ro" -v "$PWD/deploy/monitoring/alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro" prom/alertmanager:v0.27.0 /etc/alertmanager/entrypoint.sh --check
+docker run --rm --entrypoint /bin/sh -e ALERT_EMAIL_TO=oncall@example.com -e SMTP_SMARTHOST=smtp.example.com:587 -v "$PWD/deploy/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.template.yml:ro" -v "$PWD/deploy/monitoring/alertmanager/templates:/etc/alertmanager/templates:ro" -v "$PWD/deploy/monitoring/alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro" prom/alertmanager:v0.35.1 /etc/alertmanager/entrypoint.sh --check
 ```
 
 Logs go to stdout. `LOG_FORMAT=json` writes one JSON object per line. Each

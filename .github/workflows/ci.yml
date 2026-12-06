@@ -188,7 +188,7 @@ jobs:
             docker run --rm --entrypoint /bin/sh \
               -v "$PWD/$config:/etc/prometheus/prometheus.yml:ro" \
               -v "$PWD/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro" \
-              prom/prometheus:v2.53.2@sha256:cafe963e591c872d38f3ea41ff8eb22cee97917b7c97b5c0ccd43a419f11f613 \
+              prom/prometheus:v2.53.5@sha256:7a34573f0b9c952286b33d537f233cd5b708e12263733aa646e50c33f598f16c \
               -c 'touch /tmp/metrics_token && promtool check config /etc/prometheus/prometheus.yml'
           done
 
@@ -202,7 +202,7 @@ jobs:
               -v "$PWD/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.template.yml:ro" \
               -v "$PWD/alertmanager/templates:/etc/alertmanager/templates:ro" \
               -v "$PWD/alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro" \
-              prom/alertmanager:v0.27.0 /etc/alertmanager/entrypoint.sh --check
+              prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 /etc/alertmanager/entrypoint.sh --check
           }
           echo "== production settings"
           check -e ALERT_EMAIL_TO=oncall@example.com -e SMTP_SMARTHOST=smtp.example.com:587 \

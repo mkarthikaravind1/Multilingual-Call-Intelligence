@@ -12,7 +12,12 @@ WORKDIR /app
 # pg_dump, for the automatic database backups (BACKUP_ENABLED). It must be
 # at least as new as the database server: Debian 13 ships version 17, which
 # backs up the PostgreSQL 16 of the compose file.
-RUN apt-get update     && apt-get install -y --no-install-recommends postgresql-client     && rm -rf /var/lib/apt/lists/*
+# The pinned base image is rebuilt upstream only now and then: the
+# upgrade takes Debian's security fixes released since.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
 
 # The lock pins every package, its own dependencies included, to one file
 # hash: a changed or substituted package on PyPI fails the build.
