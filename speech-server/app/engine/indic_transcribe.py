@@ -70,6 +70,25 @@ def write_wav(path: str, audio: np.ndarray, sample_rate: int) -> None:
         w.writeframes(pcm.tobytes())
 
 
+def _cpu_threads() -> int:
+    """CPU threads for the model: OMP_NUM_THREADS when set, else every core."""
+    try:
+        return max(1, int(os.environ.get("OMP_NUM_THREADS", "")))
+    except ValueError:
+        return max(1, os.cpu_count() or 1)
+
+
+def _use_threads(threads: int) -> None:
+    """Silero VAD (loaded at start-up for /v1/stream) calls
+    torch.set_num_threads(1) when imported, for the whole process. On a CPU
+    that made each transcription about 3x slower (one core instead of eight),
+    so the model's thread count is set back before it runs."""
+    import torch
+
+    if torch.get_num_threads() != threads:
+        torch.set_num_threads(threads)
+
+
 class IndicTranscribeEngine(BaseSTTEngine):
     """Runs a downloaded Indic-Transcribe folder in this process."""
 
@@ -96,6 +115,7 @@ class IndicTranscribeEngine(BaseSTTEngine):
         self._loaded = False
         # One model on one GPU: transcriptions run one after another.
         self._semaphore = asyncio.Semaphore(max(1, max_concurrent))
+        self._threads = _cpu_threads()
 
     def load(self) -> None:
         import torch
@@ -190,6 +210,7 @@ class IndicTranscribeEngine(BaseSTTEngine):
     def _sync_transcribe(
         self, audio: np.ndarray, sample_rate: int, language: Optional[str]
     ) -> tuple[str, Optional[str]]:
+        _use_threads(self._threads)
         # The model reads files; a temporary WAV is the simplest exact input.
         fd, path = tempfile.mkstemp(suffix=".wav")
         os.close(fd)

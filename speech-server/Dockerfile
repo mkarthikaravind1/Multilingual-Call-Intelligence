@@ -35,8 +35,16 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 
 WORKDIR /app
 
+# --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu: a CPU-only
+# image (torch about 190 MB instead of about 3 GB of CUDA libraries), for a
+# machine without an NVIDIA GPU. Empty (default): torch from PyPI, with CUDA.
+ARG TORCH_INDEX_URL=""
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
+    if [ -n "$TORCH_INDEX_URL" ]; then \
+      pip install --no-cache-dir --index-url "$TORCH_INDEX_URL" \
+        "$(grep '^torch==' requirements.txt)" "$(grep '^torchaudio==' requirements.txt)"; \
+    fi && \
     pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app

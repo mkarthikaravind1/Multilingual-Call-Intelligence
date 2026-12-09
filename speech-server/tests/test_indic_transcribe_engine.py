@@ -102,3 +102,23 @@ def test_settle_language(text, detected, expected):
 def test_latin_word_share():
     assert latin_word_share("hello வணக்கம்") == 0.5
     assert latin_word_share("123 ,,") is None
+
+
+def test_model_runs_on_all_threads_after_silero_lowers_them(monkeypatch):
+    torch = pytest.importorskip("torch")
+    monkeypatch.setenv("OMP_NUM_THREADS", "2")
+    seen = []
+
+    class ThreadModel(FakeModel):
+        def transcribe(self, path, **kwargs):
+            seen.append(torch.get_num_threads())
+            return super().transcribe(path, **kwargs)
+
+    engine = _engine(ThreadModel("Okay sir", lang="en"))
+    before = torch.get_num_threads()
+    torch.set_num_threads(1)  # what importing Silero VAD does
+    try:
+        _run(engine.transcribe(_tone()))
+    finally:
+        torch.set_num_threads(before)
+    assert seen == [2]
