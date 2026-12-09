@@ -17,21 +17,17 @@ def init_global_vad():
 
     _VAD_INITIALIZED = True
     try:
-        import torch
-        # Load once and cache globally with skip_validation and local hub
-        model, _ = torch.hub.load(
-            repo_or_dir="snakers4/silero-vad",
-            model="silero_vad",
-            force_reload=False,
-            trust_repo=True,
-            verbose=False,
-            skip_validation=True,
-        )
-        _GLOBAL_VAD_MODEL = model
+        # The pinned silero-vad package (requirements.txt) ships the model
+        # inside it: nothing is downloaded at start-up. (It used to come
+        # from GitHub's master branch through torch.hub on every start:
+        # unpinned code, and no VAD without internet.)
+        from silero_vad import load_silero_vad
+
+        _GLOBAL_VAD_MODEL = load_silero_vad()
         logger.info("Silero VAD model loaded and cached globally.")
     except Exception as e:
         logger.warning(
-            "Could not load Silero VAD from torch.hub (%s). "
+            "Could not load Silero VAD (%s). "
             "Falling back to calibrated real-time energy VAD.",
             e,
         )

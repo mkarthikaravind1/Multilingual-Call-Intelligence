@@ -122,3 +122,25 @@ def test_model_runs_on_all_threads_after_silero_lowers_them(monkeypatch):
     finally:
         torch.set_num_threads(before)
     assert seen == [2]
+
+
+def test_silero_vad_loads_from_the_package_without_download(monkeypatch):
+    """The VAD comes from the pinned silero-vad package, never torch.hub."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("silero_vad")
+    import app.vad as vad
+
+    def no_download(*args, **kwargs):
+        raise AssertionError("torch.hub must not be used")
+
+    monkeypatch.setattr(torch.hub, "load", no_download)
+    monkeypatch.setattr(vad, "_GLOBAL_VAD_MODEL", None)
+    monkeypatch.setattr(vad, "_VAD_INITIALIZED", False)
+    before = torch.get_num_threads()
+    try:
+        model = vad.init_global_vad()
+    finally:
+        torch.set_num_threads(before)  # importing silero_vad lowers it to 1
+    assert model is not None
+    frame = torch.zeros(512)
+    assert 0.0 <= model(frame, 16000).item() <= 1.0

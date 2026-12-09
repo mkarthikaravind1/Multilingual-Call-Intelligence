@@ -16,6 +16,8 @@ tokenizers==0.22.2
 sentencepiece==0.2.3
 soundfile==0.14.0
 huggingface_hub==0.36.2
+# Voice activity detection for /v1/stream; the model is inside the package.
+silero-vad==6.3
 numpy==2.2.6
 scipy==1.15.3
 av==17.1.0
