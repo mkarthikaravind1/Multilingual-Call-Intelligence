@@ -10,8 +10,10 @@ from app.ai.question.provider import QuestionSuggestionProvider
 from app.ai.question.rule_based_provider import RuleBasedQuestionProvider
 from app.core.config import Settings, get_settings
 from app.ai.asr.provider import ASRProvider
+from app.ai.asr.local_provider import LocalASRProvider
 from app.ai.asr.sarvam_provider import SarvamASRProvider
 from app.ai.language.provider import LanguageIdentificationProvider
+from app.ai.language.local_provider import ScriptLanguageProvider
 from app.ai.language.sarvam_provider import SarvamLanguageProvider
 
 from collections.abc import Callable, Mapping, Sequence
@@ -140,8 +142,14 @@ def _build_sarvam_asr(settings: Settings) -> ASRProvider:
     return SarvamASRProvider(settings)
 
 
+def _build_local_asr(settings: Settings) -> ASRProvider:
+    # Our own speech server (speech-server/) running the downloaded model.
+    return LocalASRProvider(settings)
+
+
 _ASR_PROVIDER_BUILDERS: dict[str, Callable[[Settings], ASRProvider]] = {
     "sarvam": _build_sarvam_asr,
+    "local": _build_local_asr,
 }
 
 
@@ -164,6 +172,8 @@ _LANGUAGE_PROVIDER_BUILDERS: dict[
     str, Callable[[Settings], LanguageIdentificationProvider]
 ] = {
     "sarvam": _build_sarvam_language,
+    # From the line's script: no API, no model.
+    "local": lambda settings: ScriptLanguageProvider(),
 }
 
 

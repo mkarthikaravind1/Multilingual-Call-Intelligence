@@ -61,6 +61,17 @@ class Settings(BaseSettings):
     # after-call transcription. 0 turns retrying off.
     sarvam_retry_attempts: int = 1
     sarvam_retry_delay_seconds: float = 1.0
+    # ASR_PROVIDER=local: our own speech server (speech-server/, running the
+    # downloaded Indic-Transcribe model) instead of Sarvam's API. The Sarvam
+    # settings above stay as they are, so switching back is one setting.
+    # LOCAL_ASR_TOKEN must equal the server's SPEECH_SERVER_TOKEN.
+    local_asr_url: str = "http://localhost:8090"
+    local_asr_token: str = "not_configured"
+    local_asr_timeout_seconds: float = 60.0
+    # Sent again this many times when the server is busy, still loading its
+    # model (503) or briefly unreachable, after LOCAL_ASR_RETRY_DELAY_SECONDS.
+    local_asr_retry_attempts: int = 1
+    local_asr_retry_delay_seconds: float = 1.0
     # Live audio: once ASR_LANGUAGE_LOCK_AFTER chunks in a row of a speaker
     # are heard in the same Indian language, the ASR is told that language
     # instead of guessing it from each few-second chunk. Released after
@@ -167,6 +178,7 @@ class Settings(BaseSettings):
     # How often old entries of both logs are removed (0: never).
     log_retention_sweep_seconds: float = 3600.0
     sarvam_input_audio_codec: str | None = None
+    # "sarvam" (its text-LID API) or "local" (from the line's script, no API).
     language_provider: str = "not_configured"
     diarization_enabled: bool = True
     diarization_provider: str = "not_configured"

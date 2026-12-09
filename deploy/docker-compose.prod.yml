@@ -59,6 +59,10 @@ services:
       REDIS_URL: redis://redis:6379/0
       LIVE_STATE_STORE_PROVIDER: redis
       CALL_MAPPING_STORE_PROVIDER: redis
+      # Used only with ASR_PROVIDER=local. Default: the speech-server service
+      # below; set LOCAL_ASR_URL in .env.production when the speech server
+      # runs on its own GPU machine (http://<its private IP>:8090).
+      LOCAL_ASR_URL: ${LOCAL_ASR_URL:-http://speech-server:8090}
     depends_on:
       postgres:
         condition: service_healthy
@@ -73,6 +77,37 @@ services:
     # monitoring network if Prometheus scrapes /metrics directly.
     expose:
       - "8000"
+
+  # Our own speech-to-text (ASR_PROVIDER=local, LANGUAGE_PROVIDER=local),
+  # instead of Sarvam's API. Started only with the "local-asr" profile:
+  #   docker compose ... --profile local-asr up -d --build
+  # Needs an NVIDIA GPU host (e.g. AWS g4dn.xlarge) and the model downloaded
+  # once into ../models (speech-server/scripts/download_model.py).
+  # In .env.production: ASR_PROVIDER=local, LANGUAGE_PROVIDER=local and
+  # LOCAL_ASR_TOKEN (a long random value; the server checks it).
+  speech-server:
+    profiles: ["local-asr"]
+    build:
+      context: ../speech-server
+    restart: unless-stopped
+    environment:
+      MODEL_BACKEND: indic-transcribe
+      MODEL_NAME_OR_PATH: /models/${LOCAL_ASR_MODEL_DIR:-indic-transcribe-flex}
+      TRANSCRIBE_MODE: ${LOCAL_ASR_MODE:-mixed}
+      DEVICE: ${LOCAL_ASR_DEVICE:-cuda}
+      SPEECH_SERVER_TOKEN: ${LOCAL_ASR_TOKEN:-}
+    volumes:
+      - ../models:/models:ro
+    # Not published: only the backend calls it, on the stack's network.
+    expose:
+      - "8090"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   web:
     build:

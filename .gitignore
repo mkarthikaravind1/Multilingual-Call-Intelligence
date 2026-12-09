@@ -53,3 +53,5 @@ Old.wav
 # Encrypted call recordings (RECORDING_DIR) are never committed.
 backend/data/recordings/
 backend/steps_to_run.txt
+# Speech-to-text model folders (speech-server/scripts/download_model.py), about 4.6 GB each
+/models/
